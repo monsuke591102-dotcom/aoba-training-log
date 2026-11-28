@@ -1,11 +1,16 @@
 import { CircleHelp, Dumbbell, NotebookPen, PersonStanding } from 'lucide-react'
 import type { Category } from './model'
 
-export function Baseball({ size = 24 }: { size?: number }) {
-  return <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
-    <circle cx="16" cy="16" r="12" fill="#fffdf1" stroke="currentColor" strokeWidth="1.4" />
-    <path d="M9 6c8 6 8 14 0 20M23 6c-8 6-8 14 0 20M11 10l5-2m-3 6 5-1m-5 5 5 1m-7 3 5 2m5-14-3-2m2 6-3-1m3 5-3 1m4 3-3 2"
-      stroke="#a94e41" strokeWidth="1.2" strokeLinecap="round" />
+export function Baseball({ size = 24, appIcon = false }: { size?: number; appIcon?: boolean }) {
+  return <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
+    {appIcon && <rect width="32" height="32" fill="#07142d" />}
+    <g transform={appIcon ? 'translate(3.2 3.2) scale(.8)' : undefined}>
+      <circle cx="16" cy="16" r="14" fill="#fffdf9" stroke="#d8ae60" strokeWidth="1.2" />
+      <g stroke="#b51e27" strokeLinecap="round">
+        <path d="M15.2 3.3C17.3 10.6 22.2 15.3 28.7 17.7M3.3 14.3C9.8 16.7 14.7 21.4 16.8 28.7" strokeWidth="1.35" />
+        <path d="m14.3 6.4 3.9-1.3m-2.1 5.4 3.7-2m-1.3 6.1 3-2.9m.8 5.9 2.3-3.6m1.4 5.7 1.6-3.8M5 17.1l1.5-3.8m2.2 6.4 2.2-3.6m1.5 6.8 3-2.9m-.9 6.6 3.7-2m-3 4.6 3.9-1.3" strokeWidth="1.05" />
+      </g>
+    </g>
   </svg>
 }
 

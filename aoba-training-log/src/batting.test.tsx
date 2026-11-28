@@ -220,3 +220,16 @@ test('打席エディタの入口は隔離環境の試合履歴だけに出る',
   vi.stubGlobal('__MATCH_TEST_BUILD__', null)
   expect(renderToStaticMarkup(<Records data={data} commit={vi.fn()} />)).not.toContain('打撃を記録する')
 })
+
+test('三振でも終球不明・球数不一致・下書きはアウト色にしない', () => {
+  const pitch = { id: 'last', order: 4, type: initialPitchTypes[0], result: 'calledStrike',
+    location: { zone: 'point', x: .5, y: .5 } } as const
+  const tones = (props: Partial<React.ComponentProps<typeof StrikeZone>>) =>
+    renderToStaticMarkup(<StrikeZone plateResult="strikeoutLooking" pitches={[pitch]} {...props} />)
+  expect(tones({})).toContain('data-tone="out"')
+  expect(tones({ pitchCount: 5 })).not.toContain('data-tone="out"')
+  expect(tones({ confirmed: false })).not.toContain('data-tone="out"')
+  expect(tones({ pitches: [pitch, { ...pitch, id: 'duplicate' }] })).not.toContain('data-tone="out"')
+  expect(tones({ pitches: [pitch, { ...pitch, id: 'unknown', order: 5, result: undefined }] })).not.toContain('data-tone="out"')
+  expect(tones({ plateResult: 'droppedThirdStrike' })).not.toContain('data-tone="out"')
+})

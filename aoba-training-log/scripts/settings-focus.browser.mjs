@@ -290,10 +290,12 @@ test('Settings, calendar plans, home progress and migration in Chrome', { timeou
       const swingIncrement = "document.querySelector('[aria-label=\"素振りを増やす\"]')"
       await evaluate("document.querySelectorAll('.quick-help').forEach(panel => { panel.open = true })")
       await waitFor(() => evaluate('!!' + swingIncrement), 'quick-record row')
+      const swingInput = swingIncrement + ".closest('.quick-row').querySelector('input')"
+      const beforeQuick = await evaluate('Number(' + swingInput + '.value)')
       await evaluate(swingIncrement + '.click()')
       assert.equal(await evaluate("document.querySelector('.quick-panel').textContent.includes('未保存')"), true)
       await evaluate("[...document.querySelectorAll('.quick-panel button')].find(button => button.textContent.startsWith('一括保存')).click()")
-      await waitFor(() => evaluate("!document.querySelector('.quick-panel').textContent.includes('未保存') && document.querySelector('.quick-panel').textContent.includes('記録済み 1回')"), 'quick batch saved')
+      await waitFor(() => evaluate("!document.querySelector('.quick-panel').textContent.includes('未保存') && Number(" + swingInput + ".value) === " + (beforeQuick + 1) + ""), 'quick batch saved')
       await evaluate("monthButton('月間進捗の前の月').click()")
       await waitFor(() => evaluate("monthly().textContent.includes('実際の練習 2日') && monthly().textContent.includes('予定外の練習 2日')"), 'previous month')
       assert.equal(await evaluate("monthly().textContent.includes('予定消化率 ―')"), true)

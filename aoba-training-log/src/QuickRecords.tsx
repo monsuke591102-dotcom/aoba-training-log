@@ -1,111 +1,32 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Equipment } from './BaseballArt'
 import type { LocalDate, Menu, RoutineItem, TrainingData, TrainingKind } from './model'
-import { quickMetrics, saveQuickRecord, type QuickChange } from './quickRecord'
+import { quickBaseline, quickMetrics, saveQuickBatch, type QuickDraft } from './quickRecord'
 import { errorMessage, type Commit } from './recordFeedback'
-import { StepButton } from './StepButton'
 import { dailyRoutine, plannedMenuIds, setRoutineAddition, setRoutineCompletion } from './routines'
 
 const quantity = new Intl.NumberFormat('ja-JP', { maximumSignificantDigits: 15 })
-
-function QuickRow({ data, date, kind, menu, commit, open, select, rule }: {
-  data: TrainingData; date: LocalDate; kind: TrainingKind; menu: Menu; commit: Commit
-  open: boolean; select: (show: boolean) => void; rule?: RoutineItem
-}) {
-  const { total, target, floor, skipped } = quickMetrics(data, date, menu)
-  const [draft, setDraft] = useState('')
-  const [expected, setExpected] = useState(0)
-  const [error, setError] = useState('')
-  const [saving, setSaving] = useState(false)
-  const submitting = useRef(false)
-  const button = useRef<HTMLButtonElement>(null)
-  const rate = target !== null && !skipped ? Math.round(total / target * 100) : null
-
-  function begin() {
-    setExpected(total)
-    setDraft(String(total))
-    setError('')
-    select(true)
-  }
-
-  async function apply(change: QuickChange) {
-    setError('')
-    try {
-      await commit(current => saveQuickRecord(current, date, menu.id, menu.unit, kind, change))
-      return true
-    } catch (error) {
-      setError(errorMessage(error))
-      return false
-    }
-  }
-
-  function close() {
-    setError('')
-    select(false)
-    button.current?.focus()
-  }
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (submitting.current) return
-    submitting.current = true
-    setSaving(true)
-    try {
-      if (await apply({ total: draft, expected })) close()
-    } finally {
-      submitting.current = false
-      setSaving(false)
-    }
-  }
-
-  return <li className="quick-row">
-    <div className="quick-row-top">
-      <button ref={button} className="quick-value" type="button" disabled={skipped || saving} aria-expanded={open}
-        aria-label={menu.name + 'の実施量を入力'} onClick={begin}>
-        <span className="equipment"><Equipment category={menu.category} /></span>
-        <span className="quick-value-text">
-          <strong>{menu.name}</strong>
-          <span><b>{quantity.format(total)}{menu.unit}</b> / {target === null ? '目標未設定' : quantity.format(target) + menu.unit}
-            {rate !== null && <span className={rate >= 100 ? 'success' : undefined}> · {rate}%</span>}</span>
-        </span>
-      </button>
-      <div className="quick-steps">
-        <StepButton direction="minus" label={menu.name + 'を減らす'} disabled={skipped || open || total <= floor} step={n => { void apply({ delta: -n }) }} />
-        <StepButton direction="plus" label={menu.name + 'を増やす'} disabled={skipped || open} step={n => { void apply({ delta: n }) }} />
-        <span className="quick-hold-preview minus">離すと −10</span>
-        <span className="quick-hold-preview plus">離すと ＋10</span>
-      </div>
-    </div>
-    {rate !== null && <progress className="meter" max={100} value={Math.min(rate, 100)} aria-label={menu.name + 'の達成率 ' + rate + '%'} />}
-    {rule && <RoutineNote item={rule} />}
-    {skipped && <p className="hint">見送り中 · カレンダーから解除できます。</p>}
-    {open && <form className="quick-entry fields" onSubmit={submit} noValidate>
-      <label>実施量（{menu.unit}）<input type="text" inputMode={menu.unit === '分' ? 'decimal' : 'numeric'}
-        autoFocus value={draft} readOnly={saving} onChange={event => setDraft(event.target.value)}
-        onKeyDown={event => { if (event.key === 'Escape' && !saving) close() }} /></label>
-      {floor > 0 && <p className="hint">詳細入力の {quantity.format(floor)}{menu.unit} を含みます。変更は練習履歴で行えます。</p>}
-      <div className="form-actions">
-        <button className="action filled" type="submit" disabled={saving}>数値を確定</button>
-        <button className="action" type="button" disabled={saving} onClick={close}>キャンセル</button>
-      </div>
-    </form>}
-    {error && <p className="error" role="alert">{error}</p>}
-  </li>
-}
-
 
 function RoutineNote({ item }: { item: RoutineItem }) {
   return <>{item.condition && <p className="hint">{item.condition}</p>}{item.note && <p className="hint">{item.note}</p>}</>
 }
 
-export function QuickRecords({ data, commit, date, kind }: {
-  data: TrainingData; commit: Commit; date: LocalDate; kind: TrainingKind
+export function QuickRecords({ data, commit, date, today = date, kind, onDraft }: {
+  data: TrainingData; commit: Commit; date: LocalDate; today?: LocalDate; kind: TrainingKind; onDraft?: (pending: boolean) => void
 }) {
-  const [selected, select] = useState<string>()
+  const [drafts, setDrafts] = useState<Record<string, QuickDraft>>({})
+  const submitting = useRef(false)
+  const changed = Object.keys(drafts).length
+  useEffect(() => {
+    if (!changed) return
+    function warn(event: BeforeUnloadEvent) { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [changed])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const { selected: scheduled, optional, additions } = dailyRoutine(data, date, date)
-  const ids = plannedMenuIds(data, date, date)
+  const { selected: scheduled, optional, additions } = dailyRoutine(data, date, today)
+  const ids = plannedMenuIds(data, date, today)
   const enabled = data.menus.filter(menu => menu.enabled)
   const visible = enabled.filter(menu => ids.has(menu.id))
   const conditional = optional.filter(item => !item.menuId || !ids.has(item.menuId))
@@ -133,16 +54,80 @@ export function QuickRecords({ data, commit, date, kind }: {
     finally { setBusy(false) }
   }
 
-  function rows(menus: Menu[]) {
-    return <ul className="quick-list">{menus.map(menu =>
-      <QuickRow key={date + ':' + menu.id + ':' + menu.unit} data={data} date={date} kind={kind} menu={menu} commit={commit}
-        rule={scheduled.find(item => item.menuId === menu.id)}
-        open={selected === menu.id} select={show => select(show ? menu.id : undefined)} />,
-    )}</ul>
+  const recent = [...data.records].filter(record => record.date < date).sort((a, b) => b.date.localeCompare(a.date))
+  const favorites = other.map(menu => ({
+    menu, uses: recent.filter(record => record.menuId === menu.id && record.unit === menu.unit),
+  })).filter(item => item.uses.length)
+    .sort((a, b) => b.uses.length - a.uses.length || b.uses[0].date.localeCompare(a.uses[0].date))
+    .slice(0, 4).map(item => item.menu)
+  const favoriteIds = new Set(favorites.map(menu => menu.id))
+
+  function stage(menu: Menu, value: string) {
+    onDraft?.(true)
+    setDrafts(current => ({ ...current, [menu.id]: {
+      menuId: menu.id, unit: menu.unit, value, baseline: current[menu.id]?.baseline ?? quickBaseline(data, date, menu),
+    } }))
   }
+
+  async function save() {
+    if (submitting.current || busy || !changed) return
+    submitting.current = true
+    setBusy(true)
+    setError('')
+    try {
+      await commit(current => saveQuickBatch(current, date, kind, Object.values(drafts)))
+      setDrafts({})
+      onDraft?.(false)
+    } catch (failure) {
+      setError(errorMessage(failure))
+    } finally {
+      submitting.current = false
+      setBusy(false)
+    }
+  }
+
+  function rows(menus: Menu[]) {
+    return <ul className="quick-list">{menus.map(menu => {
+      const { total, target, floor, skipped } = quickMetrics(data, date, menu)
+      const value = drafts[menu.id]?.value ?? String(total)
+      const draftAmount = value.trim() ? Number(value) : NaN
+      const rate = target !== null && !skipped ? Math.round(total / target * 100) : null
+      const previous = recent.find(record => record.menuId === menu.id && record.unit === menu.unit)
+      const previousAmount = previous && quickMetrics(data, previous.date, menu).total
+      const increment = menu.unit === '球' || menu.unit === '回' ? 10 : 5
+      return <li className="quick-row" key={menu.id}>
+        <div className="kind-line"><Equipment category={menu.category} /> <strong>{menu.name}</strong></div>
+        <p className="hint">{total > 0 ? '記録済み ' + quantity.format(total) + menu.unit : '未記録'}
+          {' / '}{target === null ? '目標未設定' : quantity.format(target) + menu.unit}
+          {rate !== null && ' · ' + rate + '%'}{drafts[menu.id] && ' · 未保存'}</p>
+        {rate !== null && <progress className="meter" max={100} value={Math.min(100, rate)} aria-label={menu.name + 'の達成率 ' + rate + '%'} />}
+        {skipped ? <p className="hint">見送り中 · カレンダーから解除できます。</p> : <fieldset className="fields" disabled={busy}>
+          <label>{menu.name}の実施量（{menu.unit}）
+            <input type="text" inputMode={menu.unit === '分' ? 'decimal' : 'numeric'} value={value}
+              onChange={event => stage(menu, event.target.value)} />
+          </label>
+          <div className="form-actions">
+            {[-1, 1, increment].map(step => <button type="button" className="action" key={step}
+              aria-label={menu.name + (step === 1 ? 'を増やす' : step === -1 ? 'を減らす' : 'を' + step + '増やす')}
+              disabled={!Number.isFinite(draftAmount) || (step < 0 && draftAmount <= floor)}
+              onClick={() => stage(menu, String(Math.max(floor, Number((draftAmount + step).toPrecision(15)))))}>
+              {step > 0 ? '+' : ''}{step}
+            </button>)}
+            {target !== null && <button type="button" className="action" disabled={target < floor}
+              onClick={() => stage(menu, String(target))}>目標の数量</button>}
+            {previousAmount !== undefined && <button type="button" className="action" disabled={previousAmount < floor}
+              onClick={() => stage(menu, String(previousAmount))}>前回の数量</button>}
+          </div>
+          {floor > 0 && <p className="hint">詳細入力の {quantity.format(floor)}{menu.unit} を含みます。詳細入力では同日に別の練習も記録できます。</p>}
+        </fieldset>}
+        {scheduled.find(item => item.menuId === menu.id) && <RoutineNote item={scheduled.find(item => item.menuId === menu.id)!} />}
+      </li>
+    })}</ul>
+  }
+
   return <section className="club-panel quick-panel" id="home-quick-records" tabIndex={-1} aria-labelledby="home-quick-title">
-    <h2 id="home-quick-title">今日のクイック記録</h2>
-    <p className="hint">短押しで1、長押しして離すと10。数字をタップすると直接入力できます。</p>
+    <h2 id="home-quick-title">{date === today ? '今日のクイック記録' : date + ' のクイック記録'}</h2>
+    <p className="hint">入力した数量は「一括保存」で記録します。個別の練習を追加する場合は詳細入力を使えます。</p>
     {!visible.length && !notesOnly.length && <p className="hint">今日の対象メニューはありません。条件付きメニューやその他のメニューを確認できます。</p>}
     {rows(visible)}
     {notesOnly.length > 0 && <ul className="entries">{notesOnly.map(item => <li key={item.id}>
@@ -164,9 +149,14 @@ export function QuickRecords({ data, commit, date, kind }: {
           onClick={() => add(item, true)}>今日に追加</button>
       </li>)}</ul>
     </details>}
-    {other.length > 0 && <details className="quick-help"><summary>その他のメニューを表示</summary>{rows(other)}</details>}
+    {other.some(menu => !favoriteIds.has(menu.id)) && <details className="quick-help"><summary>その他のメニューを表示</summary>{rows(other.filter(menu => !favoriteIds.has(menu.id)))}</details>}
+    {favorites.length > 0 && <details className="quick-help"><summary>よく使う予定外メニュー</summary>{rows(favorites)}</details>}
+    <div className="form-actions">
+      <button type="button" className="action filled" disabled={busy || !changed} onClick={() => void save()}>一括保存{changed ? '（' + changed + '件）' : ''}</button>
+      {changed > 0 && <button type="button" className="action" disabled={busy} onClick={() => { setDrafts({}); onDraft?.(false); setError('') }}>入力を取り消す</button>}
+    </div>
     <details className="quick-help"><summary>操作と記録の扱い</summary>
-      <p className="hint">目標は日次目標です。詳細入力分を減らす場合は練習履歴で編集してください。キーボードでは Shift と Enter または Space で10ずつ変更できます。</p>
+      <p className="hint">目標は日次目標です。詳細入力分を減らす場合は練習履歴で編集してください。</p>
     </details>
     {error && <p className="error" role="alert">{error}</p>}
   </section>

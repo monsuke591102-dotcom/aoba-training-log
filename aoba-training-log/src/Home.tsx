@@ -123,8 +123,9 @@ function Status({ progress }: { progress: Progress }) {
 
 type MenuRow = { name: string; unit: Unit; category: Category; target?: number; amount?: number; skipped?: boolean }
 
-export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge, batting }: {
+export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge, batting, onDraft }: {
   data: TrainingData; commit: Commit; onPlan: () => void; onReflection: () => void; onBadge: (id: Badge['id']) => void; pendingGauge: RefObject<boolean>
+  onDraft?: (pending: boolean) => void
   batting?: { games: readonly BattingGame[]; onOpen: () => void }
 }) {
   const [planDate, setPlanDate] = useState<LocalDate>()
@@ -211,7 +212,7 @@ export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge
     <div role="status">
       {changed && <p className="hint">日付が変わりました。確定前のクイック入力は取り消され、今日のメニューに切り替わりました。</p>}
     </div>
-    <QuickRecords key={date} data={data} commit={commit} date={date} kind={plan && plan.kind !== '休養日' ? plan.kind : '自主練'} />
+    <QuickRecords key={date} data={data} onDraft={onDraft} commit={commit} date={date} kind={plan && plan.kind !== '休養日' ? plan.kind : '自主練'} />
 
     <section className="club-panel weekly-panel" aria-labelledby="weekly-title">
       <h2 id="weekly-title"><Flag size={19} aria-hidden="true" />週間目標</h2>

@@ -118,7 +118,13 @@ function TrainingApp({ session, page, setPage }: { session: Session | null; page
     setMilestone(undefined)
   }
 
+  const quickDraftPending = useRef(false)
+  function markQuickDraft(pending: boolean) { quickDraftPending.current = pending }
+
   function navigate(nextPage: Page) {
+    if (page !== nextPage && quickDraftPending.current &&
+        !window.confirm('クイック記録の未保存の入力を破棄しますか？')) return
+    if (page !== nextPage) markQuickDraft(false)
     setPage(nextPage)
     window.scrollTo(0, 0)
   }
@@ -157,7 +163,7 @@ function TrainingApp({ session, page, setPage }: { session: Session | null; page
           <p>{storage.sync.decision.kind === 'initial' ? '初回同期の確認が必要です。' : '同期するデータの選択が必要です。'}</p>
           <button className="action" onClick={() => navigate('クラウド')}>同期内容を確認</button>
         </section>}
-        {page === 'ホーム' && <Home data={data}
+        {page === 'ホーム' && <Home data={data} onDraft={markQuickDraft}
           commit={commit}
           onPlan={() => { setCalendarDate(localDate(new Date())); navigate('カレンダー') }}
           onReflection={() => reflect(localDate(new Date()), 'ホーム')}
@@ -190,7 +196,7 @@ function TrainingApp({ session, page, setPage }: { session: Session | null; page
         {page === 'データ管理' && <DataManagement key={session ? 'account:' + session.user.id : 'guest'} back={() => navigate('設定')} restore={restore} read={storage.read}
           owner={session ? session.user.email ?? 'アカウント ' + session.user.id : 'ゲスト'} preserveLocalDetails={storage.separatesMatches}
           readGuestMatches={storage.readGuestMatches} copyGuestMatches={storage.copyGuestMatches} />}
-        {page === 'カレンダー' && <Calendar data={data} commit={commit} initialDate={calendarDate} onRecord={record}
+        {page === 'カレンダー' && <Calendar data={data} onDraft={markQuickDraft} commit={commit} initialDate={calendarDate} onRecord={record}
           onReflection={date => reflect(date, 'カレンダー')} />}
         {page === '振り返り' && <Reflections data={data} commit={commit} initialDate={reflectionDate} back={() => navigate(previous)} />}
         {page === '成長' && <Suspense fallback={<p role="status">グラフを読み込んでいます。</p>}><Growth data={data} /></Suspense>}

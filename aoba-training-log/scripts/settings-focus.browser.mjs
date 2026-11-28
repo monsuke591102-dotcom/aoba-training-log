@@ -227,7 +227,7 @@ test('Settings, calendar plans, home progress and migration in Chrome', { timeou
         { kind: 'チーム練習', menuIds: ['swing'] })
     })
 
-    await t.test(`${width}px ホームの期間切替と月別目標の保存`, async () => {
+    await t.test(`${width}px ホームの期間切替と月間予定集計・旧目標の保全`, async () => {
       async function openHome(stage) {
         const query = `?progress=${width}-${stage}`
         await command('Page.navigate', { url: origin + '/' + query })
@@ -240,15 +240,6 @@ test('Settings, calendar plans, home progress and migration in Chrome', { timeou
             (item.getAttribute('aria-label') ?? item.textContent.trim()) === label);
         `)
       }
-      async function saveGoal(value) {
-        await evaluate("monthButton('月間目標を設定').click()")
-        await waitFor(() => evaluate("!!monthly().querySelector('input')"), 'monthly goal editor')
-        assert.equal(await evaluate("document.activeElement === monthly().querySelector('input')"), true)
-        await evaluate("monthly().querySelector('input').select()")
-        await command('Input.insertText', { text: value })
-        await evaluate("monthButton('月間目標を保存').click()")
-        await waitFor(() => evaluate("!!monthButton('月間目標を設定')"), 'monthly goal saved')
-      }
       await openHome('setup')
       await evaluate(`(async () => {
         const { createStorage } = await import('/src/storage.ts');
@@ -258,7 +249,7 @@ test('Settings, calendar plans, home progress and migration in Chrome', { timeou
         const now = new Date();
         const { start, end } = monthDates(now, -1);
         const current = monthDates(now).start;
-        for (const date of [start, current]) saveMonthlyGoal(localStorage, date, '');
+        saveMonthlyGoal(localStorage, start, '1'); saveMonthlyGoal(localStorage, current, '3');
         await createStorage().update(data => {
           for (const date of [start, start, end]) {
             data = saveRecord(data, { date, menuId: 'swing', kind: '自主練', amount: '1', duration: '', rating: '', note: '' }, undefined, now);
@@ -295,19 +286,17 @@ test('Settings, calendar plans, home progress and migration in Chrome', { timeou
       await command('Input.dispatchKeyEvent', { ...space, type: 'keyUp' })
       await waitFor(() => evaluate("gauge().textContent.includes('日次達成率')"), 'daily gauge')
 
-      await saveGoal('3')
+      assert.equal(await evaluate("!!monthButton('月間目標を設定')"), false)
+      const swingIncrement = "document.querySelector('[aria-label=\"素振りを増やす\"]')"
+      await evaluate("document.querySelectorAll('.quick-help').forEach(panel => { panel.open = true })")
+      await waitFor(() => evaluate('!!' + swingIncrement), 'quick-record row')
+      await evaluate(swingIncrement + '.click()')
+      assert.equal(await evaluate("document.querySelector('.quick-panel').textContent.includes('未保存')"), true)
+      await evaluate("[...document.querySelectorAll('.quick-panel button')].find(button => button.textContent.startsWith('一括保存')).click()")
+      await waitFor(() => evaluate("!document.querySelector('.quick-panel').textContent.includes('未保存') && document.querySelector('.quick-panel').textContent.includes('記録済み 1回')"), 'quick batch saved')
       await evaluate("monthButton('月間進捗の前の月').click()")
-      await waitFor(() => evaluate("monthly().querySelector('.monthly-days').textContent.includes('2日')"), 'previous month')
-      await saveGoal('1')
-      assert.deepEqual(await evaluate(`(() => {
-        const meter = monthly().querySelector('progress');
-        return [meter.value, meter.max, meter.getAttribute('aria-valuetext')];
-      })()`), [1, 1, '練習記録 2日、目標 1日'])
-      await openHome('reload')
-      assert.equal(await evaluate("monthly().querySelector('progress').max"), 3)
-      await evaluate("monthButton('月間進捗の前の月').click()")
-      await waitFor(() => evaluate("monthly().querySelector('progress')?.max === 1"), 'previous goal retained')
-
+      await waitFor(() => evaluate("monthly().textContent.includes('実際の練習 2日') && monthly().textContent.includes('予定外の練習 2日')"), 'previous month')
+      assert.equal(await evaluate("monthly().textContent.includes('予定消化率 ―')"), true)
       await evaluate(`
         globalThis.findButton = text => [...document.querySelectorAll('button')].find(button => button.textContent.trim() === text);
         globalThis.showSaveFilePicker = async () => ({ createWritable: async () => ({
@@ -732,6 +721,11 @@ test('旧座標と試合の関連付け案内を個別振り返りで確認す�
     field.value = '試合'; field.dispatchEvent(new Event('change', { bubbles: true }));
   })()`)
   await waitFor(() => evaluate("[...document.querySelectorAll('option')].some(option => option.textContent === '練習メニューを選ばずに記録' && option.value === '')"), 'optional match menu')
+  for (const width of [320, 375, 390, 430]) {
+    await command('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: true })
+    assert.equal(await evaluate(`[...document.querySelectorAll('legend')].filter(node => node.textContent === '試合の振り返り')
+      .some(node => { const box = node.getBoundingClientRect(); return box.width > 80 && box.right <= innerWidth && box.height < 70 })`), true)
+  }
   await evaluate("reviewButton('キャンセル').click()")
   await waitFor(() => evaluate("!!reviewButton('打席を振り返る', reviewRow('合成別試合'))"), 'history after cancel')
   await evaluate("reviewButton('打席を振り返る', reviewRow('合成別試合')).click()")
@@ -740,6 +734,11 @@ test('旧座標と試合の関連付け案内を個別振り返りで確認す�
   await waitFor(() => evaluate("!!reviewRow('合成単独')"), 'history after review')
   await evaluate("reviewButton('打席を振り返る', reviewRow('合成単独')).click()")
   await waitFor(() => evaluate("!!reviewButton('打球記録')"), 'selected game')
+  for (const width of [320, 375, 390, 430]) {
+    await command('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: true })
+    assert.equal(await evaluate(`[...document.querySelectorAll('h2')].filter(node => node.textContent === '試合の振り返り')
+      .some(node => node.getBoundingClientRect().width > 100 && node.getBoundingClientRect().right <= innerWidth)`), true)
+  }
   await evaluate("reviewButton('打球記録').click()")
   for (const [index, marker] of [true, false, false, true, true, false, false, false].entries()) {
     await evaluate(`(() => {

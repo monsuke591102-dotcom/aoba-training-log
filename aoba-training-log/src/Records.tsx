@@ -121,6 +121,12 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
   const [busy, setBusy] = useState(false)
   const editMatches = canEditMatches()
   const history = recordHistory(data)
+  const byDate = new Map<LocalDate, typeof history>()
+  for (const entry of history) {
+    const group = byDate.get(entry.date)
+    if (group) group.push(entry)
+    else byDate.set(entry.date, [entry])
+  }
   const selection = history.find(item => item.id === editing)
   const matchEntries = history.filter(isMatchHistoryEntry)
   const sameDayCounts = new Map<LocalDate, number>()
@@ -140,7 +146,10 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
     if (view || !returnTo.current) return
     const { buttonId, scrollY } = returnTo.current
     returnTo.current = undefined
-    document.getElementById(buttonId)?.focus({ preventScroll: true })
+    const button = document.getElementById(buttonId)
+    const day = button?.closest<HTMLDetailsElement>('details.history-day')
+    if (day) day.open = true
+    button?.focus({ preventScroll: true })
     window.scrollTo(0, scrollY)
   }, [view])
 
@@ -220,8 +229,10 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
           })}
         </div>}
         {history.length === 0 && <p className="hint">まだ記録がありません。</p>}
-        <ul className="entries">
-          {history.map(entry => {
+        {[...byDate].map(([day, entries], index) => <details className="history-day" key={day} open={index === 0 || undefined}>
+          <summary><time dateTime={day}>{day}</time> · {entries.length}件</summary>
+          <ul className="entries">
+          {entries.map(entry => {
             const { id, record, match, date } = entry
             const isMatch = isMatchHistoryEntry(entry)
             const title = matchTitle(id, date, match?.details?.opponent)
@@ -266,7 +277,7 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
                   </div>
                 })}
               </div>}
-              {deleting === id
+              {(!isMatch && deleting !== id) ? <details className="history-record"><summary>詳細を表示</summary><div className="form-actions"><button type="button" className="action" onClick={() => { setEditing(id); window.scrollTo(0, 0) }}>編集</button><button type="button" className="action" onClick={() => { setError(""); setDeleting(id) }}>削除</button></div></details> : deleting === id
                 ? <div className="confirmation" role="group" aria-label="削除の確認">
                     <p>{deleteMessage}</p>
                     <div className="form-actions">
@@ -282,7 +293,8 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
                   </div>}
             </li>
           })}
-        </ul>
+          </ul>
+        </details>)}
       </section>
     </>
   )

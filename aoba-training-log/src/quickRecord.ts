@@ -69,3 +69,23 @@ export function movedOutsidePress(startX: number, startY: number, x: number, y: 
   return Math.hypot(x - startX, y - startY) > PRESS_DRIFT_PX
 }
 
+
+export type QuickDraft = { menuId: string; unit: Unit; value: string; baseline: string }
+
+export function quickBaseline(data: TrainingData, date: LocalDate, menu: Menu) {
+  return JSON.stringify(data.records.filter(row => row.date === date && row.menuId === menu.id && row.unit === menu.unit))
+}
+
+export function saveQuickBatch(data: TrainingData, date: LocalDate, kind: TrainingKind, drafts: QuickDraft[]) {
+  const seen = new Set<string>()
+  const changes = drafts.map(draft => {
+    const menu = data.menus.find(row => row.id === draft.menuId && row.unit === draft.unit && row.enabled)
+    if (!menu || seen.has(menu.id) || quickBaseline(data, date, menu) !== draft.baseline) {
+      throw new InputError('記録またはメニューが変わりました。最新の値を確認して入力し直してください。')
+    }
+    seen.add(menu.id)
+    return { draft, menu, expected: quickMetrics(data, date, menu).total }
+  })
+  return changes.reduce((next, { draft, menu, expected }) =>
+    saveQuickRecord(next, date, menu.id, menu.unit, kind, { total: draft.value, expected }), data)
+}

@@ -45,7 +45,7 @@ export function MatchReview({ description, appearances, ownerAppearances, target
         <button type="button" className={'action' + (tab === 'ball' ? ' filled' : '')} aria-pressed={tab === 'ball'} onClick={() => setTab('ball')}>打球記録</button>
       </div>
       {tab === 'pitch' ? <>
-        <StrikeZone plateResult={plate.result} pitches={plate.pitches ?? []} />
+        <StrikeZone plateResult={plate.result} confirmed={plate.status === "complete"} pitchCount={plate.pitchCount} pitches={plate.pitches ?? []} />
         {!plate.pitches?.length && <p className="hint">投球コースは未記録です。</p>}
       </> : <>
         <BallField point={isNonContact ? undefined : plate.fieldPoint}

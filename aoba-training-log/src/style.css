@@ -432,3 +432,8 @@ button:disabled { opacity: .6; }
 
 
 
+
+.calendar-markers > span { display: inline-flex; align-items: center; }
+.calendar-markers small { font-size: 9px; }
+.history-day + .history-day { margin-top: 12px; }
+.history-day > summary, .history-record > summary { cursor: pointer; padding-block: 10px; }

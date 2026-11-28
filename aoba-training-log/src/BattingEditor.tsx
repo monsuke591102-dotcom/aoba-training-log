@@ -261,7 +261,7 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
             <button type="button" className="action" aria-pressed={plate.batterSide === undefined}
               onClick={() => update({ batterSide: undefined })}>未記録</button>
           </div>
-          <StrikeZone location={pitch.location} pitches={diagramPitches} plateResult={plate.result}
+          <StrikeZone location={pitch.location} pitches={diagramPitches} plateResult={plate.result} confirmed={plate.status === "complete" && !previewPitch} pitchCount={plate.pitchCount}
             onSelect={location => setPitch(current => ({ ...current, location }))} />
           <fieldset className="batting-choices"><legend>球種</legend>
             {pitchTypes.map(type => <button key={pitchNameKey(type.name)} type="button" className="action"

@@ -1,12 +1,14 @@
 import { CalendarDays } from 'lucide-react'
 import { PlanMenuStatus } from './PlanMenuStatus'
 import { ScreenTitle } from './ScreenTitle'
-import { useId, useState, type FormEvent } from 'react'
+import { useId, useRef, useState, type FormEvent } from 'react'
 import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Moon, Users } from 'lucide-react'
 import { deletePlan, savePlan, setRest } from './activities'
 import { fromLocalDate, localDate, monthGrid } from './dates'
 import type { DayKind, LocalDate, Plan, TrainingData, TrainingKind } from './model'
 import { errorMessage, type Commit } from './Records'
+import { trainingDays } from './trainingDays'
+import { QuickRecords } from './QuickRecords'
 import { trainingKinds } from './training'
 import { isMenuDeleted, isMenuHidden, plannedMenuIds } from './routines'
 
@@ -87,13 +89,15 @@ function PlanEditor({ data, date, existing, commit, close }: {
   )
 }
 
-export function Calendar({ data, commit, onRecord, onReflection, initialDate }: {
+export function Calendar({ data, commit, onRecord, onReflection, initialDate, onDraft }: {
   data: TrainingData
   commit: Commit
   initialDate: LocalDate
   onRecord: (date: LocalDate, kind?: TrainingKind, id?: string) => void
   onReflection: (date: LocalDate) => void
+  onDraft?: (pending: boolean) => void
 }) {
+  const draftPending = useRef(false)
   const [selected, select] = useState(initialDate)
   const [month, setMonth] = useState(() => fromLocalDate(initialDate))
   const [editing, setEditing] = useState(false)
@@ -102,6 +106,7 @@ export function Calendar({ data, commit, onRecord, onReflection, initialDate }: 
   const today = localDate(new Date())
   const plan = data.plans.find(item => item.date === selected)
   const records = data.records.filter(item => item.date === selected)
+  const additionalMatches = (data.matches ?? []).filter(match => match.date === selected && !records.some(record => record.id === match.recordId))
   const rest = data.rests.some(item => item.date === selected)
   const skips = data.skippedMenus.filter(item => item.date === selected)
   const visibleMenu = (id: string) => !isMenuDeleted(data, selected, id) && (selected < today || !isMenuHidden(data.menus, id))
@@ -115,14 +120,11 @@ export function Calendar({ data, commit, onRecord, onReflection, initialDate }: 
     return menu && !visibleSkips.some(skip => skip.menuId === id) ? [menu] : []
   })
   const skippedDates = new Set(data.skippedMenus.map(item => item.date))
-  const activity = new Map<LocalDate, Set<DayKind>>()
-  for (const item of [...data.records, ...data.plans, ...data.rests.map(item => ({ ...item, kind: '休養日' as const }))]) {
-    const day = activity.get(item.date) ?? new Set<DayKind>()
-    day.add(item.kind)
-    activity.set(item.date, day)
-  }
+  const activity = trainingDays(data)
 
   function choose(date: LocalDate) {
+    if (date !== selected && draftPending.current && !window.confirm('クイック記録の未保存の入力を破棄しますか？')) return
+    if (date !== selected) { draftPending.current = false; onDraft?.(false) }
     select(date)
     setMonth(fromLocalDate(date))
     setEditing(false)
@@ -154,22 +156,25 @@ export function Calendar({ data, commit, onRecord, onReflection, initialDate }: 
           {'月火水木金土日'.split('').map(day => <span className="calendar-weekday" key={day}>{day}</span>)}
           {monthGrid(month).map(date => {
             const day = fromLocalDate(date)
-            const markers = kinds.filter(kind => activity.get(date)?.has(kind))
+            const activityDay = activity.get(date)
+            const markers = kinds.flatMap(kind => (['plans', 'actual'] as const)
+              .filter(group => activityDay?.[group].has(kind))
+              .map(group => ({ kind, label: (group === 'plans' ? '予定' : '実績') + '：' + kind, group })))
             return <button key={date} className={'calendar-day ' + (day.getMonth() !== month.getMonth() ? 'outside' : '')}
               aria-current={date === today ? 'date' : undefined} aria-pressed={date === selected} disabled={busy}
-              aria-label={[longDate.format(day), ...markers, ...(skippedDates.has(date) ? ['見送りあり'] : [])].join('、')} onClick={() => choose(date)}>
+              aria-label={[longDate.format(day), ...markers.map(marker => marker.label), ...(skippedDates.has(date) ? ['見送りあり'] : [])].join('、')} onClick={() => choose(date)}>
               {day.getDate()}
-              <span className="calendar-markers">{markers.map(kind => <ActivityIcon kind={kind} key={kind} />)}{skippedDates.has(date) && <span className="skip-marker" aria-hidden="true">−</span>}</span>
+              <span className="calendar-markers">{markers.map(marker => <span key={marker.label} className={marker.group === "plans" ? "scheduled-icon" : undefined}><ActivityIcon kind={marker.kind} /><small>{marker.group === "plans" ? "予" : "実"}</small></span>)}{skippedDates.has(date) && <span className="skip-marker" aria-hidden="true">−</span>}</span>
             </button>
           })}
         </div>
-        <ul className="calendar-legend">{kinds.map(kind => <li key={kind}><ActivityIcon kind={kind} />{kind}</li>)}</ul>
+        <p className="hint">予＝予定／実＝実績</p><ul className="calendar-legend">{kinds.map(kind => <li key={kind}><ActivityIcon kind={kind} />{kind}</li>)}</ul>
       </section>
 
       <section className="card">
         <h2>{longDate.format(fromLocalDate(selected))}</h2>
         <div className="day-section">
-          <h3>練習予定</h3>
+          <h3>当日の予定</h3>
           {plan ? <><p className="kind-line"><ActivityIcon kind={plan.kind} />{plan.kind}</p>
             </> : <p className="hint">{routineIds.length ? '予定区分なし' : '予定なし'}</p>}
           {editing ? <PlanEditor key={selected} data={data} date={selected} existing={plan} commit={commit} close={() => setEditing(false)} />
@@ -196,13 +201,16 @@ export function Calendar({ data, commit, onRecord, onReflection, initialDate }: 
         <div className="day-section">
           <h3>実績</h3>
           {rest && <p className="kind-line"><ActivityIcon kind="休養日" />休養日を記録済み</p>}
-          {!rest && records.length === 0 && <p className="hint">まだ記録がありません。</p>}
+          {!rest && records.length === 0 && additionalMatches.length === 0 && <p className="hint">まだ記録がありません。</p>}
           <ul className="entries">{records.map(record => <li key={record.id}>
             <p className="kind-line hint"><ActivityIcon kind={record.kind} />{record.kind}</p>
             <p className="entry-title">{record.menuName} <span className="record-amount">{record.amount}{record.unit}</span></p>
             {skips.some(skip => skip.menuId === record.menuId) && <p className="hint">見送り中 · 日次達成率の集計対象外</p>}
             {record.note && <p className="entry-note">{record.note}</p>}
             <button className="action edit-menu" aria-label={record.menuName + 'の記録を編集'} onClick={() => onRecord(selected, record.kind, record.id)}>記録を編集</button>
+          </li>)}{additionalMatches.map(match => <li key={'match:' + match.id}>
+            <p className="kind-line"><ActivityIcon kind="試合" />試合{match.details?.opponent && ' · 対 ' + match.details.opponent}</p>
+            {match.recordId && <p className="hint">関連する練習記録がありません</p>}
           </li>)}</ul>
           {selected <= today && <div className="form-actions">
             <button className="action filled" onClick={() => onRecord(selected, plan && plan.kind !== '休養日' ? plan.kind : undefined)}>練習を記録</button>
@@ -210,6 +218,7 @@ export function Calendar({ data, commit, onRecord, onReflection, initialDate }: 
             <button className="action" onClick={() => onReflection(selected)}>振り返りを書く</button>
           </div>}
         </div>
+        {selected <= today && !rest && plan?.kind !== "休養日" && <QuickRecords key={selected} data={data} commit={commit} date={selected} today={today} onDraft={value => { draftPending.current = value; onDraft?.(value) }} kind={plan?.kind ?? "自主練"} />}
         {error && <p className="error" role="alert">{error}</p>}
       </section>
     </>

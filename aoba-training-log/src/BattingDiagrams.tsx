@@ -125,8 +125,10 @@ function PitchBadge({ pitch, tone }: { pitch: DiagramPitch; tone: MarkerTone }) 
   </svg>
 }
 
-export function StrikeZone({ location, pitches, plateResult, onSelect }: {
+export function StrikeZone({ location, pitches, plateResult, confirmed = true, pitchCount, onSelect }: {
   location?: PitchLocation; pitches: DiagramPitch[]; plateResult?: PlateAppearance['result']
+  confirmed?: boolean
+  pitchCount?: number
   onSelect?: (location: PitchLocation) => void
 }) {
   const selected = location && pitchPoint(location)
@@ -138,7 +140,13 @@ export function StrikeZone({ location, pitches, plateResult, onSelect }: {
   const lastPitch = markers.at(-1)?.pitch
   const terminalPitch = batted.length === 1 && lastPitch === batted[0] ? lastPitch : undefined
   const terminalTone = terminalBattedTone(terminalPitch, plateResult)
-  const toneFor = (pitch: DiagramPitch) => markerTone(pitch, pitch === terminalPitch ? terminalTone : undefined)
+  const finalPitch = pitches.reduce<DiagramPitch | undefined>((last, pitch) =>
+    !last || pitch.order > last.order ? pitch : last, undefined)
+  const strikeout = confirmed && finalPitch && (pitchCount === undefined || pitchCount === finalPitch.order) && pitches.filter(pitch => pitch.order === finalPitch.order).length === 1 &&
+    ((plateResult === 'strikeoutLooking' && finalPitch.result === 'calledStrike') ||
+      (plateResult === 'strikeoutSwinging' && finalPitch.result === 'swingingStrike'))
+  const toneFor = (pitch: DiagramPitch) => markerTone(pitch, strikeout && pitch === finalPitch ? 'out'
+    : pitch === terminalPitch && (confirmed || terminalTone !== 'out') ? terminalTone : undefined)
 
   function select(point: FieldPoint) {
     onSelect?.({ zone: 'point', ...point })
@@ -194,7 +202,7 @@ export function StrikeZone({ location, pitches, plateResult, onSelect }: {
     {overflow.length > 0 && <div className="zone-marker-overflow" aria-label="図に収まらない投球">
       {overflow.map(({ pitch }) => <PitchBadge key={pitch.id} pitch={pitch} tone={toneFor(pitch)} />)}
     </div>}
-    <p className="hint">黄：ストライク・ファウル · 緑：ボール · 赤：打球アウト · 青：ヒット · 灰：その他・判定不可</p>
+    <p className="hint">黄：ストライク・ファウル · 緑：ボール · 赤：アウト確定球 · 青：ヒット · 灰：その他・判定不可</p>
     {onSelect && <p className="hint" id="strike-grid-help">枠の内外をタップできます。キーボードでは矢印で移動、Shift＋矢印で微調整できます。</p>}
   </figure>
 }

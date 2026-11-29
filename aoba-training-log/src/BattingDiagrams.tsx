@@ -34,8 +34,8 @@ export function pitchLocationLabel(location: PitchLocation) {
   return `${inside ? 'ゾーン内' : 'ゾーン外'} · 左から ${Math.round(x * 100)}%、上から ${Math.round(y * 100)}%`
 }
 
-type DiagramPitch = Pick<Pitch, 'id' | 'order' | 'type' | 'location' | 'pitcherId'> & { result?: Pitch['result'] }
-type MarkerTone = 'strike' | 'ball' | 'out' | 'hit' | 'neutral'
+export type DiagramPitch = Pick<Pitch, 'id' | 'order' | 'type' | 'location' | 'pitcherId'> & { result?: Pitch['result'] }
+export type MarkerTone = 'strike' | 'ball' | 'out' | 'hit' | 'neutral'
 const explicitBattedOuts = new Set<PlateAppearance['result']>([
   'groundOut', 'flyOut', 'lineOut', 'popOut', 'doublePlay', 'triplePlay', 'otherOut',
 ])
@@ -125,23 +125,18 @@ function PitchBadge({ pitch, tone, hand }: { pitch: DiagramPitch; tone: MarkerTo
   </svg>
 }
 
-export function StrikeZone({ location, pitches, plateResult, confirmed = true, pitchCount, terminalPitchId, batterOutcome, pitchers, pending, onSelect }: {
-  location?: PitchLocation; pitches: DiagramPitch[]; plateResult?: PlateAppearance['result']
+export function pitchToneResolver({ pitches, plateResult, confirmed = true, pitchCount, terminalPitchId, batterOutcome }: {
+  pitches: DiagramPitch[]
+  plateResult?: PlateAppearance['result']
   confirmed?: boolean
   pitchCount?: number
   terminalPitchId?: string
   batterOutcome?: PlateAppearance['batterOutcome']
-  pitchers?: readonly OpposingPitcher[]
-  pending?: DiagramPitch
-  onSelect?: (location: PitchLocation) => void
 }) {
-  const selected = location && pitchPoint(location)
-  const markers = pitchMarkers(pitches)
-  const overflow = markers.filter(marker => !marker.label)
   // The log can be partial. Only a single recorded batted ball at the end
   // of the sequence can be associated with the plate result.
   const batted = pitches.filter(isBattedPitch)
-  const lastPitch = markers.at(-1)?.pitch
+  const lastPitch = pitches.reduce<DiagramPitch | undefined>((last, pitch) => !last || pitch.order > last.order ? pitch : last, undefined)
   const terminalPitch = batted.length === 1 && lastPitch === batted[0] ? lastPitch : undefined
   const unique = lastPitch && (pitchCount === undefined || pitchCount === lastPitch.order) &&
     new Set(pitches.map(pitch => pitch.order)).size === pitches.length
@@ -156,9 +151,29 @@ export function StrikeZone({ location, pitches, plateResult, confirmed = true, p
     plateResult === 'droppedThirdStrike' && (verified.result === 'calledStrike' || verified.result === 'swingingStrike' || verified.result === 'terminalUnknown') ||
     verified.result === 'inPlayNonHit' && (plateResult === 'reachedOnError' || batterOutcome === 'reached') || plateResult === 'interference' && verified.result === 'terminalUnknown')
   const terminalTone = confirmed && unique && plateResult !== undefined ? terminalBattedTone(terminalPitch, plateResult) : undefined
-  const toneFor = (pitch: DiagramPitch) => markerTone(pitch, pitch === lastPitch && strikeout ||
+  return (pitch: DiagramPitch) => markerTone(pitch, pitch === lastPitch && strikeout ||
     pitch === verified && batterOutcome === 'out' && pitch.result === 'inPlayNonHit' ? 'out'
     : explicit && pitch === verified ? 'hit' : pitch === terminalPitch ? terminalTone : undefined)
+}
+
+export function PitchColorLegend() {
+  return <p className="hint">黄：ストライク・ファウル · 緑：ボール · 赤：アウト · 青：出塁 · 灰：その他・判定不可</p>
+}
+
+export function StrikeZone({ location, pitches, pitchers, pending, pendingTone = 'neutral', onSelect, toneFor: resolveTone,
+  editor = false, ...plate }: Parameters<typeof pitchToneResolver>[0] & {
+  location?: PitchLocation
+  pitchers?: readonly OpposingPitcher[]
+  pending?: DiagramPitch
+  pendingTone?: MarkerTone
+  onSelect?: (location: PitchLocation) => void
+  toneFor?: (pitch: DiagramPitch) => MarkerTone
+  editor?: boolean
+}) {
+  const selected = location && pitchPoint(location)
+  const markers = pitchMarkers(pitches.filter(pitch => pitch.id !== pending?.id))
+  const overflow = markers.filter(marker => !marker.label)
+  const toneFor = resolveTone ?? pitchToneResolver({ pitches, ...plate })
   const handFor = (pitch: DiagramPitch) => pitchers?.find(p => p.id === pitch.pitcherId)?.hand
 
   function select(point: FieldPoint) {
@@ -190,6 +205,7 @@ export function StrikeZone({ location, pitches, plateResult, confirmed = true, p
 
   const diagram = <>
       <svg className="strike-guides" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path className="strike-outer-guides" d="M20 0v100 M80 0v100 M0 20h100 M0 80h100 M40 0v20 M60 0v20 M40 80v20 M60 80v20 M0 40h20 M0 60h20 M80 40h20 M80 60h20" />
         <rect x={zoneMin * 100} y={zoneMin * 100} width={(zoneMax - zoneMin) * 100} height={(zoneMax - zoneMin) * 100} />
         <path d="M40 20v60 M60 20v60 M20 40h60 M20 60h60" />
       </svg>
@@ -204,9 +220,9 @@ export function StrikeZone({ location, pitches, plateResult, confirmed = true, p
         <PitchBadge pitch={pitch} tone={toneFor(pitch)} hand={handFor(pitch)} />
       </span>)}
       {selected && <span className="zone-selection" aria-hidden="true"
-        style={{ left: selected.x * 100 + '%', top: selected.y * 100 + '%' }}>{pending && <PitchBadge pitch={pending} tone='neutral' hand={handFor(pending)} />}</span>}
+        style={{ left: selected.x * 100 + '%', top: selected.y * 100 + '%' }}>{pending && <PitchBadge pitch={pending} tone={pendingTone} hand={handFor(pending)} />}</span>}
   </>
-  return <figure className="batting-diagram">
+  return <figure className={editor ? "batting-diagram pitch-input-diagram" : "batting-diagram"}>
     <figcaption>投球コース · 捕手視点</figcaption>
     {onSelect
       ? <button type="button" className="strike-grid" aria-label="ストライクゾーンとゾーン外で投球位置を指定"
@@ -216,7 +232,7 @@ export function StrikeZone({ location, pitches, plateResult, confirmed = true, p
     {overflow.length > 0 && <div className="zone-marker-overflow" aria-label="図に収まらない投球">
       {overflow.map(({ pitch }) => <PitchBadge key={pitch.id} pitch={pitch} tone={toneFor(pitch)} hand={handFor(pitch)} />)}
     </div>}
-    <p className="hint">黄：ストライク・ファウル · 緑：ボール · 赤：アウト確定球 · 青：出塁確定球 · 灰：その他・判定不可</p>
+    {!editor && <PitchColorLegend />}
     {onSelect && <p className="sr-only" id="strike-grid-help">枠の内外をタップできます。キーボードでは矢印で移動、Shift＋矢印で微調整できます。</p>}
   </figure>
 }

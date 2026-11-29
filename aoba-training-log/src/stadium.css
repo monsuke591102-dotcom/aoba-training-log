@@ -249,6 +249,7 @@
 .strike-guides rect, .strike-guides path { stroke: #a1bdd4; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .strike-guides rect { fill: #214c66; }
 .strike-guides path { fill: none; stroke-dasharray: 3 3; }
+.strike-guides .strike-outer-guides { stroke: #65809a; }
 .zone-anchors { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .zone-anchors line { stroke: #a4cee7; stroke-width: 1; opacity: .7; vector-effect: non-scaling-stroke; }
 .zone-anchors circle { fill: #fff; stroke: #102137; stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -257,10 +258,10 @@
 /* The zone spans 60% of the diagram: 8% is 40% of one guide cell. */
 .zone-marker { width: 8%; aspect-ratio: 1; }
 .zone-marker-badge { display: block; width: 100%; height: 100%; color: #a9b9c9; }
-.zone-marker-badge[data-tone="strike"] { color: #ffda59; }
-.zone-marker-badge[data-tone="ball"] { color: #65de91; }
-.zone-marker-badge[data-tone="out"] { color: #ff8585; }
-.zone-marker-badge[data-tone="hit"] { color: #4098ff; }
+:is(.zone-marker-badge, .pitch-history-symbol)[data-tone="strike"] { color: #ffda59; }
+:is(.zone-marker-badge, .pitch-history-symbol)[data-tone="ball"] { color: #65de91; }
+:is(.zone-marker-badge, .pitch-history-symbol)[data-tone="out"] { color: #ff8585; }
+:is(.zone-marker-badge, .pitch-history-symbol)[data-tone="hit"] { color: #4098ff; }
 .zone-marker-symbol { fill: currentColor; }
 .zone-marker-number {
   fill: #09182b; stroke: currentColor; stroke-width: 4; paint-order: stroke fill;
@@ -700,3 +701,25 @@ div.strike-grid, div.ball-field { cursor: default; }
 .pitch-type-symbol { font-size: 1.25rem; line-height: 1; }
 .pitch-type-name { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pitch-result-grid .pitch-ball { grid-column: 1 / -1; }
+
+/* Keep the every-pitch controls together without shrinking the target area. */
+.batting-editor .batting-form, .batting-editor .batting-panel { gap: 8px; }
+.batting-editor .batting-form > [role="status"] { margin: 0; }
+.pitcher-settings > summary, .batting-editor .batting-extra > summary {
+  min-height: 44px; padding-block: 10px; box-sizing: border-box; cursor: pointer;
+}
+.pitcher-controls, .pitch-history li { display: grid; gap: 4px; }
+.pitcher-hands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.pitcher-hands [aria-pressed="true"] { outline: 2px solid #ffd27b; background: #315780; }
+.pitch-input-diagram figcaption { margin-bottom: 2px; }
+.pitch-result-grid .action[data-tone="ball"] { --pitch-button: #65de91; }
+.pitch-result-grid .action[data-tone="strike"] { --pitch-button: #ffda59; }
+.pitch-result-grid .action[data-tone="out"] { --pitch-button: #ff8585; }
+.pitch-result-grid .action[data-tone="hit"] { --pitch-button: #75b5ff; }
+.pitch-result-grid .action[data-tone] { border-color: var(--pitch-button); color: var(--pitch-button); }
+.pitch-result-grid .action[data-tone][aria-pressed="true"]:not(:disabled) {
+  background: var(--pitch-button); color: #09182b; font-weight: 700;
+}
+.pitch-result-grid .action[data-tone]:disabled { opacity: .55; border-style: dashed; }
+.pitch-history li p, .batting-panel > .hint { margin: 0; }
+.pitch-history li .form-actions { margin: 0; }

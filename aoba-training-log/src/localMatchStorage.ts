@@ -229,6 +229,8 @@ export function createLocalMatchStorage(owner: string, base: Base, name = 'aoba-
       const copies = entries.filter(row => !known.has('guest-copy:' + row.id)).map(row => ({
         ...row, id: 'guest-copy:' + row.id, recordId: undefined,
       }))
+      if (typeof __STRIKEOUT_CLASSIFICATION__ !== 'undefined' && !__STRIKEOUT_CLASSIFICATION__ &&
+        copies.some(row => row.details?.version === 5)) throw new Error('この互換版では新形式の試合をコピーできません。')
       if (copies.length) await saveState({ ...state, matches: [...state.matches, ...copies] })
       return copies.length
     }),
@@ -237,6 +239,11 @@ export function createLocalMatchStorage(owner: string, base: Base, name = 'aoba-
     update: (change: Change, settings?: LocalRestoreSettings) => exclusive(async () => {
       const { raw, state, data } = await load()
       const next = change(data)
+      if (typeof __STRIKEOUT_CLASSIFICATION__ !== 'undefined' && !__STRIKEOUT_CLASSIFICATION__) {
+        const before = data.matches?.filter(match => match.details?.version === 5) ?? []
+        const after = next.matches?.filter(match => match.details?.version === 5) ?? []
+        if (!equal(before, after)) throw new Error('この互換版では新形式の試合は読み取り専用です。')
+      }
       requireSupportedMatches(next.matches)
       restoreSettings(settings)
       const oldBase = projectLegacy(raw)

@@ -77,7 +77,10 @@ export function updateMatchDetails(data: TrainingData, target: MatchTarget,
   let version = edited.version
   if (version < 3 && edited.fielding.some(row => row.opportunity !== undefined)) version = 3
   if (version === 1 && edited.plateAppearances.some(needsPitchDetailsV2)) version = 2
-  if (edited.plateAppearances.some(row => row.droppedThirdStrikeKind !== undefined)) version = 4
+  if (version < 4 && edited.plateAppearances.some(row => row.droppedThirdStrikeKind !== undefined)) version = 4
+  if (edited.pitchers !== undefined || edited.currentPitcherId !== undefined ||
+    edited.plateAppearances.some(row => row.result === 'strikeoutBunt' || row.terminalPitchId !== undefined ||
+      row.batterOutcome !== undefined || row.pitchSequenceComplete !== undefined || row.pitches?.some(pitch => pitch.pitcherId !== undefined || pitch.result === 'terminalUnknown'))) version = 5
   const details = version === edited.version ? edited : { ...edited, version }
   if (!isMatchDetails(details)) throw new InputError('試合詳細に不正な項目または重複があります。')
   const timestamp = now.toISOString()

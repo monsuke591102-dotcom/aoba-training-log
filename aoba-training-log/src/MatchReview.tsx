@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { BallField, StrikeZone } from './BattingDiagrams'
 import { ballLabels, droppedThirdStrikeLabels, PlateEditor, reflections, resultLabels } from './BattingEditor'
-import type { PlateAppearance } from './matchDetails'
+import type { MatchDetails, PlateAppearance } from './matchDetails'
 import type { MatchTarget } from './matches'
 import type { Commit } from './recordFeedback'
 
-export function MatchReview({ description, appearances, ownerAppearances, target, commit, onClose }: {
+export function MatchReview({ description, appearances, ownerAppearances, target, commit, onClose, details }: {
+  details?: MatchDetails
   description: string
   appearances: PlateAppearance[]
   ownerAppearances?: PlateAppearance[]
@@ -20,11 +21,11 @@ export function MatchReview({ description, appearances, ownerAppearances, target
   const plate = ordered.find(row => row.id === id) ?? ordered[0]
   const isNonContact = plate?.status === 'complete' && (
     plate.result === 'walk' || plate.result === 'hitByPitch' || plate.result === 'strikeoutSwinging' ||
-    plate.result === 'strikeoutLooking' || plate.result === 'droppedThirdStrike'
+    plate.result === 'strikeoutLooking' || plate.result === 'strikeoutBunt' || plate.result === 'droppedThirdStrike'
   )
 
   if (editing && target && plate) return <PlateEditor key={plate.id} previous={plate} order={plate.order}
-    target={target} ownerAppearances={ownerAppearances} commit={commit} onClose={() => setEditing(false)} />
+    details={details} target={target} ownerAppearances={ownerAppearances} commit={commit} onClose={() => setEditing(false)} />
 
   return <section className="card">
     <button type="button" className="action" onClick={onClose}>練習履歴へ戻る</button>
@@ -45,7 +46,7 @@ export function MatchReview({ description, appearances, ownerAppearances, target
         <button type="button" className={'action' + (tab === 'ball' ? ' filled' : '')} aria-pressed={tab === 'ball'} onClick={() => setTab('ball')}>打球記録</button>
       </div>
       {tab === 'pitch' ? <>
-        <StrikeZone plateResult={plate.result} confirmed={plate.status === "complete"} pitchCount={plate.pitchCount} pitches={plate.pitches ?? []} />
+        <StrikeZone pitchers={details?.pitchers} terminalPitchId={plate.terminalPitchId} batterOutcome={plate.batterOutcome} plateResult={plate.result} confirmed={plate.status === "complete"} pitchCount={plate.pitchCount} pitches={plate.pitches ?? []} />
         {!plate.pitches?.length && <p className="hint">投球コースは未記録です。</p>}
       </> : <>
         <BallField point={isNonContact ? undefined : plate.fieldPoint}

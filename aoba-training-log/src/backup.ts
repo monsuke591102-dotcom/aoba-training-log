@@ -13,11 +13,12 @@ const detailedBackupVersion = 2
 const pitchBackupVersion = 3
 const fieldingBackupVersion = 4
 const strikeoutBackupVersion = 5
+const pitcherBackupVersion = 6
 const dataVersion: TrainingData['schemaVersion'] = 3
 
 export interface Backup {
   appId: typeof appId
-  backupVersion: typeof backupVersion | typeof detailedBackupVersion | typeof pitchBackupVersion | typeof fieldingBackupVersion | typeof strikeoutBackupVersion
+  backupVersion: typeof backupVersion | typeof detailedBackupVersion | typeof pitchBackupVersion | typeof fieldingBackupVersion | typeof strikeoutBackupVersion | typeof pitcherBackupVersion
   createdAt: string
   dataVersion: typeof dataVersion
   data: TrainingData
@@ -144,6 +145,7 @@ export function validateData(data: unknown): asserts data is TrainingData {
 }
 
 function backupVersionFor(data: TrainingData): Backup['backupVersion'] {
+  if (data.matches?.some(match => match.details?.version === 5)) return pitcherBackupVersion
   if (data.matches?.some(match => match.details?.version === 4)) return strikeoutBackupVersion
   if (data.matches?.some(match => match.details?.version === 3)) return fieldingBackupVersion
   if (data.matches?.some(match => match.details?.version === 2)) return pitchBackupVersion
@@ -173,7 +175,7 @@ export function decodeBackup(text: string): Backup {
   if (!object(value) || value.appId !== appId) throw new BackupError('AOBA TRAINING LOGのバックアップを選んでください。')
   if ((value.backupVersion !== backupVersion && value.backupVersion !== detailedBackupVersion &&
     value.backupVersion !== pitchBackupVersion && value.backupVersion !== fieldingBackupVersion &&
-    value.backupVersion !== strikeoutBackupVersion) || value.dataVersion !== dataVersion) {
+    (value.backupVersion !== strikeoutBackupVersion && value.backupVersion !== pitcherBackupVersion)) || value.dataVersion !== dataVersion) {
     throw new BackupError('このバックアップのバージョンには対応していません。')
   }
   if (!string(value.createdAt) || !timestamp(value.createdAt)) throw new BackupError('バックアップの作成日時が不正です。')
@@ -244,13 +246,19 @@ export function replacedStrikeoutDetails(current: TrainingData, replacement?: Tr
   })
 }
 
+export function replacesPitcherDetails(current: TrainingData, replacement: TrainingData | undefined) {
+  const incoming = new Map(replacement?.matches?.map(match => [match.id, match]))
+  return current.matches?.some(match => match.details?.version === 5 &&
+    JSON.stringify(match.details) !== JSON.stringify(incoming.get(match.id)?.details)) ?? false
+}
+
 export function restoreChange(backup: Backup, expected: TrainingData, preserveLocalDetails = false, strikeoutReplacementConfirmed = false) {
   const snapshot = JSON.stringify(expected)
   return (current: TrainingData) => {
     if (JSON.stringify(current) !== snapshot) {
       throw new BackupError('確認中に現在のデータが変更されました。ファイルを選び直してください。')
     }
-    if (backup.backupVersion === strikeoutBackupVersion && !preserveLocalDetails) {
+    if (backup.backupVersion >= strikeoutBackupVersion && !preserveLocalDetails) {
       throw new BackupError('この形式の復元には試合詳細の端末内専用ストレージに対応した環境が必要です。')
     }
     if (preserveLocalDetails && backup.backupVersion === backupVersion) return backupRestoreData(backup, current, true)
@@ -260,6 +268,9 @@ export function restoreChange(backup: Backup, expected: TrainingData, preserveLo
     const currentVersion = backupVersionFor(current)
     if (backup.backupVersion < currentVersion) {
       throw new BackupError('現在の試合詳細より古い形式で上書きできません。現在と同じか新しい形式のバックアップを選んでください。')
+    }
+    if (!strikeoutReplacementConfirmed && replacesPitcherDetails(current, backup.data)) {
+      throw new BackupError('投手・終球情報を含む試合を置き換える前に、現在のバックアップを保存して確認してください。')
     }
     if (!strikeoutReplacementConfirmed && replacedStrikeoutDetails(current, backup.data).length) {
       throw new BackupError('振り逃げの内訳が置き換わります。現在のバックアップを保存してから置換を確認してください。')

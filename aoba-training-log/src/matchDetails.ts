@@ -11,10 +11,11 @@ export const initialPitchTypes = [
 ] as const
 
 export const plateResults = ['single', 'double', 'triple', 'homeRun', 'groundOut', 'flyOut', 'lineOut', 'popOut',
-  'doublePlay', 'triplePlay', 'otherOut', 'strikeoutSwinging', 'strikeoutLooking', 'walk', 'hitByPitch', 'reachedOnError', 'fieldersChoice',
+  'doublePlay', 'triplePlay', 'otherOut', 'strikeoutSwinging', 'strikeoutLooking', 'strikeoutBunt', 'walk', 'hitByPitch', 'reachedOnError', 'fieldersChoice',
   'sacrificeBunt', 'sacrificeFly', 'interference', 'droppedThirdStrike'] as const
 const legacyPitchResults = ['ball', 'calledStrike', 'swingingStrike', 'foul', 'foulBunt', 'inPlay', 'hitByPitch'] as const
 const pitchResults = [...legacyPitchResults, 'hit', 'inPlayNonHit'] as const
+const detailedPitchResults = [...pitchResults, 'terminalUnknown'] as const
 const battedBallTypes = ['grounder', 'liner', 'fly', 'popup', 'bunt'] as const
 const buntResults = ['attempted', 'succeeded', 'failed'] as const
 const outsideSides = ['high', 'low', 'left', 'right', 'highLeft', 'highRight', 'lowLeft', 'lowRight'] as const
@@ -48,14 +49,28 @@ export function displayPitchType(type: PitchTypeSnapshot): PitchTypeSnapshot {
   return type.id === 'fastball-fast' || type.id === 'fastball-slow' ? straightPitchType : type
 }
 
+export function pitcherPitchType(type: PitchTypeSnapshot, hand?: PitcherHand): PitchTypeSnapshot {
+  const shown = displayPitchType(type)
+  if (hand !== 'left') return shown
+  if ((shown.id === 'slider' && shown.symbol === '◀') || (shown.id === 'shoot' && shown.symbol === '▶')) {
+    return { ...shown, symbol: shown.symbol === '◀' ? '▶' : '◀' }
+  }
+  return shown.id === 'curve' && shown.symbol === '◣' ? { ...shown, symbol: '◢' } : shown
+}
+
 export type PitchLocation =
   | { zone: 'inside'; row: 0 | 1 | 2; column: 0 | 1 | 2 }
   | { zone: 'outside'; side: typeof outsideSides[number] }
   // Relative to the full diagram, including the area outside the strike zone.
   | { zone: 'point'; x: number; y: number }
-export type Pitch = OrderedRow & { type: PitchTypeSnapshot; result: typeof pitchResults[number]; location: PitchLocation }
+export type PitcherHand = 'right' | 'left' | 'unknown'
+export type OpposingPitcher = { id: string; hand: PitcherHand }
+export type Pitch = OrderedRow & { pitcherId?: string; type: PitchTypeSnapshot; result: typeof detailedPitchResults[number]; location: PitchLocation }
 
 export type PlateAppearance = DraftableRow & Reflection & {
+  pitchSequenceComplete?: true
+  terminalPitchId?: string
+  batterOutcome?: 'out' | 'reached'
   droppedThirdStrikeKind?: 'swinging' | 'looking'
   batterSide?: 'right' | 'left'
   result?: typeof plateResults[number]
@@ -106,7 +121,9 @@ type SummaryCounts = {
 }
 
 export interface MatchDetails {
-  version: 1 | 2 | 3 | 4
+  version: 1 | 2 | 3 | 4 | 5
+  pitchers?: OpposingPitcher[]
+  currentPitcherId?: string
   opponent?: string
   // A consumer counts only the selected source per discipline, and skips drafts.
   source: { [K in keyof SummaryCounts]-?: typeof sources[number] }
@@ -210,7 +227,7 @@ export function fieldingOpportunityError(play: Pick<FieldingPlay, 'opportunity' 
 }
 
 export function supportedMatchDetailsVersion(value: unknown): value is MatchDetails['version'] {
-  return value === 1 || value === 2 || value === 3 || value === 4
+  return value === 1 || value === 2 || value === 3 || value === 4 || value === 5
 }
 
 export function isMatchDetails(value: unknown): value is MatchDetails {
@@ -222,9 +239,26 @@ export function isMatchDetails(value: unknown): value is MatchDetails {
     optional(summary.fielding, v => summaryFields(v, ['putouts', 'assists', 'errors'])))) return false
 
   const version = value.version
+  const pitcherIds = new Set<unknown>()
+  if (value.pitchers !== undefined) {
+    if (version < 5 || !Array.isArray(value.pitchers)) return false
+    for (const pitcher of value.pitchers) {
+      if (!object(pitcher) || !id(pitcher.id) || pitcherIds.has(pitcher.id) ||
+        !oneOf(pitcher.hand, ['right', 'left', 'unknown'])) return false
+      pitcherIds.add(pitcher.id)
+    }
+  }
+  if (!optional(value.currentPitcherId, candidate => version >= 5 && pitcherIds.has(candidate))) return false
   const ids = new Set<unknown>()
   if (!rows(value.plateAppearances, row => draftable(row) &&
     optional(row.droppedThirdStrikeKind, kind => version >= 4 && row.result === 'droppedThirdStrike' && oneOf(kind, ['swinging', 'looking'])) &&
+    (version >= 5 || row.result !== 'strikeoutBunt') &&
+    optional(row.pitchSequenceComplete, v => version >= 5 && v === true) &&
+    optional(row.batterOutcome, v => version >= 5 && oneOf(row.result, ['sacrificeBunt', 'sacrificeFly', 'fieldersChoice']) &&
+      oneOf(v, ['out', 'reached'])) &&
+    optional(row.terminalPitchId, v => version >= 5 && Array.isArray(row.pitches) &&
+      row.pitches.some(p => object(p) && p.id === v && row.pitches instanceof Array &&
+        row.pitches.every(other => object(other) && Number(other.order) <= Number(p.order)))) &&
     optional(row.batterSide, v => v === 'right' || v === 'left') &&
     (row.status === 'complete' ? oneOf(row.result, plateResults) : optional(row.result, v => oneOf(v, plateResults))) &&
     optional(row.bunt, v => oneOf(v, buntResults)) && optional(row.battedBall, v => oneOf(v, battedBallTypes)) &&
@@ -232,8 +266,8 @@ export function isMatchDetails(value: unknown): value is MatchDetails {
     optional(row.outs, v => count(v, 0, 2)) &&
     optional(row.errorPosition, v => row.result === 'reachedOnError' && oneOf(v, positions)) &&
     optional(row.pitchCount, count) && optional(row.beforeFinalPitch, v => object(v) && count(v.balls, 0, 3) && count(v.strikes, 0, 2)) &&
-    optional(row.pitches, v => rows(v, pitch => pitchType(pitch.type) && oneOf(pitch.result, version >= 2 ? pitchResults : legacyPitchResults) &&
-      pitchLocation(pitch.location, version), ids)) && !pitchResultError(row as PlateAppearance), ids)) return false
+    optional(row.pitches, v => rows(v, pitch => pitchType(pitch.type) && oneOf(pitch.result, version >= 5 ? detailedPitchResults : version >= 2 ? pitchResults : legacyPitchResults) &&
+      pitchLocation(pitch.location, version) && optional(pitch.pitcherId, v => version >= 5 && pitcherIds.has(v)), ids)) && !pitchResultError(row as PlateAppearance), ids)) return false
 
   const appearances = new Set((value.plateAppearances as PlateAppearance[]).map(row => row.id))
   const linked = (row: Row) => optional(row.plateAppearanceId, v => typeof v === 'string' && appearances.has(v))

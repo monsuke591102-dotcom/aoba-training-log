@@ -2,7 +2,7 @@ import type { PlateAppearance } from './matchDetails'
 import type { MatchEntry } from './model'
 
 const countKeys = ['pa', 'ab', 'h', 'singles', 'doubles', 'triples', 'homeRuns', 'tb', 'rbi',
-  'bb', 'hbp', 'so', 'swingingStrikeouts', 'lookingStrikeouts', 'unclassifiedStrikeouts',
+  'bb', 'hbp', 'so', 'swingingStrikeouts', 'lookingStrikeouts', 'unclassifiedStrikeouts', 'buntStrikeouts',
   'sh', 'sf', 'reachedOnError', 'fieldersChoice'] as const
 type Counts = { [Key in typeof countKeys[number]]: number | null }
 export type BattingStats = Counts & { avg: number | null; obp: number | null; slg: number | null; ops: number | null }
@@ -20,6 +20,7 @@ const rules: Record<Result, Rule> = {
   groundOut: out, flyOut: out, lineOut: out, popOut: out, doublePlay: out, triplePlay: out, otherOut: out,
   strikeoutSwinging: { atBat: true, strikeout: true, count: 'swingingStrikeouts' },
   strikeoutLooking: { atBat: true, strikeout: true, count: 'lookingStrikeouts' },
+  strikeoutBunt: { atBat: true, strikeout: true, count: 'buntStrikeouts' },
   droppedThirdStrike: { atBat: true, strikeout: true, count: 'unclassifiedStrikeouts' },
   walk: { atBat: false, count: 'bb' },
   hitByPitch: { atBat: false, count: 'hbp' },

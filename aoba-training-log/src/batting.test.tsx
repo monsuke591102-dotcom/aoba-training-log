@@ -103,7 +103,7 @@ test('4種類の安打を最終投球にだけ関連付け、旧打球・矛盾�
   }
   expect(tones([ball], 'single')).toEqual(['ball'])
   expect(tones([pitch], 'groundOut')).toEqual(['neutral'])
-  expect(tones([pitch])).toEqual(['hit'])
+  expect(tones([pitch])).toEqual(['neutral'])
   expect(tones([{ ...pitch, result: 'inPlay' }])).toEqual(['neutral'])
   expect(tones([{ ...pitch, result: 'inPlayNonHit' }], 'single')).toEqual(['neutral'])
   expect(tones([pitch, { ...ball, order: 3 }], 'single')).toEqual(['neutral', 'ball'])
@@ -155,10 +155,12 @@ test('旧ストレートは原本を保ちつつ標準の球種・記号で表�
   expect(displayPitchType(custom)).toBe(custom)
 })
 
-test('投球コース図は捕手視点の補助線と位置表示だけを描画する', () => {
+test('投球コース図のホームベースは投球入力領域外の輪郭線', () => {
   const html = renderToStaticMarkup(<StrikeZone pitches={[]} onSelect={vi.fn()} />)
   expect(html).toContain('捕手視点')
-  expect(html.match(/<svg/g)).toHaveLength(2)
+  expect(html.match(/<svg/g)).toHaveLength(3)
+  expect(html.indexOf('strike-home-plate')).toBeGreaterThan(html.indexOf('</button>'))
+  expect(html).toContain('d="M1 1H99V14L50 24L1 14Z" fill="none"')
   expect(html).not.toContain('strike-batter')
 })
 

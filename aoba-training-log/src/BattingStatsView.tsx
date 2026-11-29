@@ -11,7 +11,7 @@ const counts = [
   ['pa', '打席数'], ['ab', '打数'], ['h', '安打'], ['tb', '塁打数'], ['rbi', '打点'],
   ['singles', '単打'], ['doubles', '二塁打'], ['triples', '三塁打'], ['homeRuns', '本塁打'],
   ['bb', '四球'], ['hbp', '死球'], ['so', '三振'], ['swingingStrikeouts', '空振り三振'],
-  ['lookingStrikeouts', '見逃し三振'], ['unclassifiedStrikeouts', '分類なし三振'],
+  ['lookingStrikeouts', '見逃し三振'], ['unclassifiedStrikeouts', '分類なし三振'], ['buntStrikeouts', 'バントファウル三振'],
   ['sh', '犠打'], ['sf', '犠飛'], ['reachedOnError', '失策出塁'], ['fieldersChoice', '野手選択'],
 ] as const
 

@@ -1,5 +1,5 @@
 import type { KeyboardEvent, MouseEvent, PropsWithChildren } from 'react'
-import { displayPitchType, isHitPlateResult, type Pitch, type PitchLocation, type PlateAppearance } from './matchDetails'
+import { pitcherPitchType, isHitPlateResult, type OpposingPitcher, type PitcherHand, type Pitch, type PitchLocation, type PlateAppearance } from './matchDetails'
 
 type FieldPoint = NonNullable<PlateAppearance['fieldPoint']>
 const clamp = (value: number) => Math.max(0, Math.min(1, value))
@@ -34,7 +34,7 @@ export function pitchLocationLabel(location: PitchLocation) {
   return `${inside ? 'ゾーン内' : 'ゾーン外'} · 左から ${Math.round(x * 100)}%、上から ${Math.round(y * 100)}%`
 }
 
-type DiagramPitch = Pick<Pitch, 'id' | 'order' | 'type' | 'location'> & { result?: Pitch['result'] }
+type DiagramPitch = Pick<Pitch, 'id' | 'order' | 'type' | 'location' | 'pitcherId'> & { result?: Pitch['result'] }
 type MarkerTone = 'strike' | 'ball' | 'out' | 'hit' | 'neutral'
 const explicitBattedOuts = new Set<PlateAppearance['result']>([
   'groundOut', 'flyOut', 'lineOut', 'popOut', 'doublePlay', 'triplePlay', 'otherOut',
@@ -43,7 +43,6 @@ const isBattedPitch = ({ result }: DiagramPitch) => result === 'inPlay' || resul
 
 function terminalBattedTone(pitch: DiagramPitch | undefined, result: PlateAppearance['result']): MarkerTone | undefined {
   if (!pitch) return
-  if (pitch.result === 'hit' && result === undefined) return 'hit'
   if (isHitPlateResult(result) && pitch.result !== 'inPlayNonHit') return 'hit'
   if (explicitBattedOuts.has(result) && pitch.result !== 'hit') return 'out'
 }
@@ -60,8 +59,8 @@ function markerTone(pitch: DiagramPitch, battedTone?: MarkerTone): MarkerTone {
 // alternatives for collisions; leaders identify the actual saved positions.
 const markerColumns = 6
 const markerRows = 9
-const badgeInset = .042 // Half the badge width, with room for subpixel rounding.
-const badgeSpacing = .09
+const badgeInset = .050 // Half the badge width, with room for subpixel rounding.
+const badgeSpacing = .105
 
 function pitchMarkers(pitches: DiagramPitch[]) {
   const slots = Array.from({ length: markerColumns * markerRows }, (_, index) => ({
@@ -108,12 +107,12 @@ const triangles: Record<string, { points: string; center: [number, number] } | u
   '▼': { points: '0,0 100,0 50,100', center: [50, 33] },
 }
 
-function PitchBadge({ pitch, tone }: { pitch: DiagramPitch; tone: MarkerTone }) {
-  const { name, symbol } = displayPitchType(pitch.type)
+function PitchBadge({ pitch, tone, hand }: { pitch: DiagramPitch; tone: MarkerTone; hand?: PitcherHand }) {
+  const { name, symbol } = pitcherPitchType(pitch.type, hand)
   const triangle = symbol && Object.hasOwn(triangles, symbol) ? triangles[symbol] : undefined
   const [x, y] = triangle?.center ?? [50, 50]
   const digits = String(pitch.order).length
-  const fontSize = Math.min(47, (triangle ? 82 : 110) / digits)
+  const fontSize = Math.min(55, (triangle ? 90 : 115) / digits)
   return <svg className="zone-marker-badge" viewBox="0 0 100 100" data-symbol={symbol} data-tone={tone} role="img"
     aria-label={`${pitch.order}球目 · ${name}`}>
     {triangle ? <polygon className="zone-marker-symbol" points={triangle.points} />
@@ -125,10 +124,14 @@ function PitchBadge({ pitch, tone }: { pitch: DiagramPitch; tone: MarkerTone }) 
   </svg>
 }
 
-export function StrikeZone({ location, pitches, plateResult, confirmed = true, pitchCount, onSelect }: {
+export function StrikeZone({ location, pitches, plateResult, confirmed = true, pitchCount, terminalPitchId, batterOutcome, pitchers, pending, onSelect }: {
   location?: PitchLocation; pitches: DiagramPitch[]; plateResult?: PlateAppearance['result']
   confirmed?: boolean
   pitchCount?: number
+  terminalPitchId?: string
+  batterOutcome?: PlateAppearance['batterOutcome']
+  pitchers?: readonly OpposingPitcher[]
+  pending?: DiagramPitch
   onSelect?: (location: PitchLocation) => void
 }) {
   const selected = location && pitchPoint(location)
@@ -139,14 +142,23 @@ export function StrikeZone({ location, pitches, plateResult, confirmed = true, p
   const batted = pitches.filter(isBattedPitch)
   const lastPitch = markers.at(-1)?.pitch
   const terminalPitch = batted.length === 1 && lastPitch === batted[0] ? lastPitch : undefined
-  const terminalTone = terminalBattedTone(terminalPitch, plateResult)
-  const finalPitch = pitches.reduce<DiagramPitch | undefined>((last, pitch) =>
-    !last || pitch.order > last.order ? pitch : last, undefined)
-  const strikeout = confirmed && finalPitch && (pitchCount === undefined || pitchCount === finalPitch.order) && pitches.filter(pitch => pitch.order === finalPitch.order).length === 1 &&
-    ((plateResult === 'strikeoutLooking' && finalPitch.result === 'calledStrike') ||
-      (plateResult === 'strikeoutSwinging' && finalPitch.result === 'swingingStrike'))
-  const toneFor = (pitch: DiagramPitch) => markerTone(pitch, strikeout && pitch === finalPitch ? 'out'
-    : pitch === terminalPitch && (confirmed || terminalTone !== 'out') ? terminalTone : undefined)
+  const unique = lastPitch && (pitchCount === undefined || pitchCount === lastPitch.order) &&
+    new Set(pitches.map(pitch => pitch.order)).size === pitches.length
+  const verified = confirmed && unique && lastPitch?.id === terminalPitchId ? lastPitch : undefined
+  const strikeout = confirmed && unique && (
+    plateResult === 'strikeoutLooking' && lastPitch?.result === 'calledStrike' ||
+    plateResult === 'strikeoutSwinging' && lastPitch?.result === 'swingingStrike' ||
+    verified && plateResult === 'strikeoutBunt' && verified.result === 'foulBunt')
+  const explicit = verified && (
+    plateResult === 'walk' && verified.result === 'ball' ||
+    plateResult === 'hitByPitch' && verified.result === 'hitByPitch' ||
+    plateResult === 'droppedThirdStrike' && (verified.result === 'calledStrike' || verified.result === 'swingingStrike' || verified.result === 'terminalUnknown') ||
+    verified.result === 'inPlayNonHit' && (plateResult === 'reachedOnError' || batterOutcome === 'reached') || plateResult === 'interference' && verified.result === 'terminalUnknown')
+  const terminalTone = confirmed && unique && plateResult !== undefined ? terminalBattedTone(terminalPitch, plateResult) : undefined
+  const toneFor = (pitch: DiagramPitch) => markerTone(pitch, pitch === lastPitch && strikeout ||
+    pitch === verified && batterOutcome === 'out' && pitch.result === 'inPlayNonHit' ? 'out'
+    : explicit && pitch === verified ? 'hit' : pitch === terminalPitch ? terminalTone : undefined)
+  const handFor = (pitch: DiagramPitch) => pitchers?.find(p => p.id === pitch.pitcherId)?.hand
 
   function select(point: FieldPoint) {
     onSelect?.({ zone: 'point', ...point })
@@ -188,10 +200,10 @@ export function StrikeZone({ location, pitches, plateResult, confirmed = true, p
       </svg>
       {markers.map(({ pitch, label }) => label && <span key={pitch.id} className="zone-marker"
         aria-hidden="true" data-pitch-order={pitch.order} style={{ left: label.x * 100 + '%', top: label.y * 100 + '%' }}>
-        <PitchBadge pitch={pitch} tone={toneFor(pitch)} />
+        <PitchBadge pitch={pitch} tone={toneFor(pitch)} hand={handFor(pitch)} />
       </span>)}
       {selected && <span className="zone-selection" aria-hidden="true"
-        style={{ left: selected.x * 100 + '%', top: selected.y * 100 + '%' }} />}
+        style={{ left: selected.x * 100 + '%', top: selected.y * 100 + '%' }}>{pending && <PitchBadge pitch={pending} tone='neutral' hand={handFor(pending)} />}</span>}
   </>
   return <figure className="batting-diagram">
     <figcaption>投球コース · 捕手視点</figcaption>
@@ -199,10 +211,11 @@ export function StrikeZone({ location, pitches, plateResult, confirmed = true, p
       ? <button type="button" className="strike-grid" aria-label="ストライクゾーンとゾーン外で投球位置を指定"
           aria-describedby="strike-grid-help" onClick={tap} onKeyDown={move}>{diagram}</button>
       : <div className="strike-grid">{diagram}</div>}
+    <svg className="strike-home-plate" viewBox="0 0 100 25" aria-hidden="true"><path d="M1 1H99V14L50 24L1 14Z" fill="none" stroke="currentColor" /></svg>
     {overflow.length > 0 && <div className="zone-marker-overflow" aria-label="図に収まらない投球">
-      {overflow.map(({ pitch }) => <PitchBadge key={pitch.id} pitch={pitch} tone={toneFor(pitch)} />)}
+      {overflow.map(({ pitch }) => <PitchBadge key={pitch.id} pitch={pitch} tone={toneFor(pitch)} hand={handFor(pitch)} />)}
     </div>}
-    <p className="hint">黄：ストライク・ファウル · 緑：ボール · 赤：アウト確定球 · 青：ヒット · 灰：その他・判定不可</p>
+    <p className="hint">黄：ストライク・ファウル · 緑：ボール · 赤：アウト確定球 · 青：出塁確定球 · 灰：その他・判定不可</p>
     {onSelect && <p className="hint" id="strike-grid-help">枠の内外をタップできます。キーボードでは矢印で移動、Shift＋矢印で微調整できます。</p>}
   </figure>
 }

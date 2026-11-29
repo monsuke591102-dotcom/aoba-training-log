@@ -122,6 +122,7 @@ function TrainingApp({ session, page, setPage }: { session: Session | null; page
   function markQuickDraft(pending: boolean) { quickDraftPending.current = pending }
 
   function navigate(nextPage: Page) {
+    if (page !== nextPage && !window.dispatchEvent(new Event('aoba-check-plate-draft', { cancelable: true }))) return
     if (page !== nextPage && quickDraftPending.current &&
         !window.confirm('クイック記録の未保存の入力を破棄しますか？')) return
     if (page !== nextPage) markQuickDraft(false)

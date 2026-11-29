@@ -1,15 +1,16 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { BallField, pitchLocationLabel, StrikeZone } from './BattingDiagrams'
-import { contactPitchResult, displayPitchType, initialPitchTypes, pitchResultError, positions, type Pitch, type PitchLocation, type PitchTypeSnapshot, type PlateAppearance } from './matchDetails'
+import { contactPitchResult, displayPitchType, initialPitchTypes, pitchResultError, pitcherPitchType, positions, type MatchDetails, type OpposingPitcher, type PitcherHand, type Pitch, type PitchLocation, type PitchTypeSnapshot, type PlateAppearance } from './matchDetails'
 import { updateMatchDetails, type MatchTarget } from './matches'
 import { errorMessage, type Commit } from './recordFeedback'
 import { InputError } from './training'
+import { ambiguousOutcome, countPitches, fitsCountTerminal, outReasons, reachedReasons } from './pitchProgress'
 import { useMatchSaveBar } from './useMatchSaveBar'
 
 export const resultLabels: Record<NonNullable<PlateAppearance['result']>, string> = {
   single: '単打', double: '二塁打', triple: '三塁打', homeRun: '本塁打',
   groundOut: 'ゴロアウト', flyOut: 'フライアウト', lineOut: 'ライナーアウト', popOut: 'ポップフライアウト',
-  doublePlay: '併殺', triplePlay: '三重殺', strikeoutSwinging: '空振り三振', strikeoutLooking: '見逃し三振',
+  doublePlay: '併殺', triplePlay: '三重殺', strikeoutSwinging: '空振り三振', strikeoutLooking: '見逃し三振', strikeoutBunt: 'バントファウル三振',
   walk: '四球', hitByPitch: '死球', reachedOnError: '失策出塁', fieldersChoice: '野手選択',
   sacrificeBunt: '犠打成功', sacrificeFly: '犠飛', interference: '妨害による出塁',
   droppedThirdStrike: '振り逃げ', otherOut: 'その他のアウト',
@@ -19,15 +20,14 @@ const enablesStrikeoutClassification = __STRIKEOUT_CLASSIFICATION__
 export const ballLabels = { grounder: 'ゴロ', liner: 'ライナー', fly: 'フライ', popup: 'ポップフライ', bunt: 'バント' } as const
 const buntLabels = { attempted: '試行', succeeded: '成功', failed: '失敗' } as const
 const pitchLabels: Record<Pitch['result'], string> = {
-  calledStrike: '見逃し', swingingStrike: '空振り', foul: 'ファウル', foulBunt: 'バントのファウル',
-  ball: 'ボール', hit: '打球（安打）', inPlayNonHit: '打球（安打以外）', inPlay: '打球（旧記録）', hitByPitch: '死球',
+  calledStrike: '見逃し', swingingStrike: '空振り', foul: 'ファウル', foulBunt: 'バントファウル',
+  ball: 'ボール', hit: '打球（安打）', inPlayNonHit: '打球（安打以外）', inPlay: '打球（旧記録）', hitByPitch: '死球', terminalUnknown: '打席終了（投球内容不明）',
 }
 export const positionLabels: Record<typeof positions[number], string> = {
   P: '投手', C: '捕手', '1B': '一塁手', '2B': '二塁手', '3B': '三塁手',
   SS: '遊撃手', LF: '左翼手', CF: '中堅手', RF: '右翼手',
 }
 export const reflections = [['feel', '手応え・良かったこと'], ['reflection', '反省点'], ['improvement', '改善点・次に意識すること']] as const
-const tabs = ['投球内容', '打席内容'] as const
 const missingResult = '確定するには打席結果を選んでください。'
 type PitchDraft = { id?: string; type?: PitchTypeSnapshot; location?: PitchLocation; result?: Pitch['result'] }
 
@@ -60,8 +60,8 @@ export function pitchCatalog(appearances: readonly PlateAppearance[], previous?:
   return [...types.values()]
 }
 
-export function BattingEditor({ target, appearances, ownerAppearances, commit, onClose }: {
-  target: MatchTarget; appearances: PlateAppearance[]; ownerAppearances?: PlateAppearance[]; commit: Commit; onClose: () => void
+export function BattingEditor({ target, appearances, ownerAppearances, commit, onClose, details }: {
+  details?: MatchDetails; target: MatchTarget; appearances: PlateAppearance[]; ownerAppearances?: PlateAppearance[]; commit: Commit; onClose: () => void
 }) {
   const [editing, setEditing] = useState<PlateAppearance | null | undefined>()
   const [deleting, setDeleting] = useState<string>()
@@ -88,7 +88,7 @@ export function BattingEditor({ target, appearances, ownerAppearances, commit, o
 
   if (editing !== undefined) {
     return <PlateEditor previous={editing ?? undefined} order={editing?.order ?? nextOrder(appearances)}
-      target={target} ownerAppearances={ownerAppearances} commit={commit} onClose={() => setEditing(undefined)} />
+      details={details} target={target} ownerAppearances={ownerAppearances} commit={commit} onClose={() => setEditing(undefined)} />
   }
   return <section className="card batting-editor">
     <button type="button" className="action" disabled={busy} onClick={onClose}>練習履歴へ戻る</button>
@@ -118,11 +118,19 @@ export function BattingEditor({ target, appearances, ownerAppearances, commit, o
   </section>
 }
 
-export function PlateEditor({ previous, order, target, ownerAppearances = [], commit, onClose }: {
-  previous?: PlateAppearance; order: number; target: MatchTarget; ownerAppearances?: PlateAppearance[]; commit: Commit; onClose: () => void
+export function PlateEditor({ previous, order, target, ownerAppearances = [], commit, onClose, details }: {
+  details?: MatchDetails; previous?: PlateAppearance; order: number; target: MatchTarget; ownerAppearances?: PlateAppearance[]; commit: Commit; onClose: () => void
 }) {
   const [plate, setPlate] = useState<PlateAppearance>(() => previous ?? { id: crypto.randomUUID(), order, status: 'draft' })
-  const [tab, setTab] = useState(0)
+  const [initialPitchers] = useState(details?.pitchers ?? [])
+  const [initialActivePitcherId] = useState(details?.currentPitcherId)
+  const [pitchers, setPitchers] = useState<OpposingPitcher[]>(details?.pitchers ?? [])
+  const [activePitcherId, setActivePitcherId] = useState(details?.currentPitcherId)
+  const [pitcherId, setPitcherId] = useState(previous ? previous.pitches?.at(-1)?.pitcherId : details?.currentPitcherId)
+  const [fullSequence, setFullSequence] = useState(!previous || previous.pitchSequenceComplete === true)
+  const pitchAccepted = useRef(false)
+  const sequenceBefore = useRef<PlateAppearance | undefined>(undefined)
+  const [endGroup, setEndGroup] = useState<'out' | 'reached'>('out')
   const [pitch, setPitch] = useState<PitchDraft>({})
   const [catalog, setCatalog] = useState(() => pitchCatalog(ownerAppearances, previous))
   const [contactPending, setContactPending] = useState(false)
@@ -139,33 +147,80 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
   const editedPitch = pitches.find(row => row.id === pitch.id)
   const editedType = editedPitch && displayPitchType(editedPitch.type)
   const pitchTypes = catalog.map(type => editedType && pitchNameKey(type.name) === pitchNameKey(editedType.name) ? editedType : type)
-  const previewPitch = pitch.location && pitch.type ? {
-    id: pitch.id ?? tabId + '-pending', order: editedPitch?.order ?? nextOrder(pitches), location: pitch.location, type: pitch.type, result: pitch.result,
-  } : undefined
-  const diagramPitches = previewPitch
-    ? [...pitches.filter(row => row.id !== pitch.id), previewPitch]
-    : pitches
+  const handOf = (id?: string) => pitchers.find(item => item.id === id)?.hand
+  const displayedHand = handOf(editedPitch ? editedPitch.pitcherId : pitcherId)
+  const count = countPitches(pitches, fullSequence)
+  const dirty = plate !== previous && (previous !== undefined || pitches.length > 0 || !!plate.result ||
+    plate.outs !== undefined || !!plate.fieldPoint || plate.batterSide !== undefined || !!plate.battedBall ||
+    !!plate.bunt || reflections.some(([key]) => !!plate[key])) || pitchers !== details?.pitchers && pitchers.length > 0 ||
+    activePitcherId !== details?.currentPitcherId || rbiInput !== (previous?.rbi?.toString() ?? '') ||
+    balls !== (previous?.beforeFinalPitch?.balls.toString() ?? '') || strikes !== (previous?.beforeFinalPitch?.strikes.toString() ?? '') ||
+    fullSequence !== (!previous || previous.pitchSequenceComplete === true) || !!(pitch.type || pitch.location || pitch.id)
+  useEffect(() => {
+    if (!dirty) return
+    function warn(event: BeforeUnloadEvent) { event.preventDefault(); event.returnValue = '' }
+    function leave(event: Event) {
+      if (!window.confirm('未保存の打席を破棄しますか？')) event.preventDefault()
+    }
+    window.addEventListener('aoba-check-plate-draft', leave)
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      window.removeEventListener('beforeunload', warn)
+      window.removeEventListener('aoba-check-plate-draft', leave)
+    }
+  }, [dirty])
 
+  function selectPitcher(next: string | undefined) {
+    setPitcherId(next)
+    if (!previous || previous.status === 'draft' && activePitcherId === pitcherId && plate.order === Math.max(0, ...(details?.plateAppearances ?? []).map(row => row.order))) {
+      setActivePitcherId(next)
+    }
+  }
+
+  const previewPitch = pitch.location && pitch.type ? {
+    id: pitch.id ?? tabId + '-pending', order: editedPitch?.order ?? nextOrder(pitches), location: pitch.location, type: pitch.type, result: pitch.result, pitcherId: editedPitch ? editedPitch.pitcherId : pitcherId,
+  } : undefined
   function selectPitchType(type: PitchTypeSnapshot) {
+    pitchAccepted.current = false
     setPitch(current => ({ ...current, type: current.type && displayPitchType(current.type).id === type.id &&
       pitchNameKey(displayPitchType(current.type).name) === pitchNameKey(type.name) ? current.type : type }))
   }
   const pitchPending = Boolean(pitch.id || pitch.type || pitch.location || pitch.result)
   const update = (patch: Partial<PlateAppearance>) => setPlate(current => ({ ...current, ...patch }))
 
-  function savePitch(result?: Pitch['result'], plateResult = plate.result) {
+  function savePitch(result?: Pitch['result'], selectedResult?: PlateAppearance['result']) {
     const { id, location, type } = pitch
-    if (!location || !result || !type) return
-    const previous = pitches.find(row => row.id === id)
-    const row: Pitch = { id: previous?.id ?? crypto.randomUUID(), order: previous?.order ?? nextOrder(pitches), location, result, type }
-    const next = previous ? pitches.map(item => item.id === previous.id ? row : item) : [...pitches, row]
+    if (!location || !result || !type || pitchAccepted.current) return
+    const earlier = pitches.find(row => row.id === id)
+    const row: Pitch = { id: earlier?.id ?? crypto.randomUUID(), order: earlier?.order ?? nextOrder(pitches), location, result, type,
+      pitcherId: earlier ? earlier.pitcherId : pitcherId }
+    const next = earlier ? pitches.map(item => item.id === earlier.id ? row : item) : [...pitches, row]
+    const timeline = countPitches(next, fullSequence)
     const sequenceError = pitchResultError({ pitches: next })
-    if (sequenceError) {
-      setError(sequenceError)
+    if (timeline?.invalid || sequenceError || selectedResult && row !== next.at(-1)) {
+      setError(sequenceError ?? '打席が終わる投球は最後の球にしてください。')
       return
     }
-    update({ pitches: next, result: plateResult, errorPosition: plateResult === 'reachedOnError' ? plate.errorPosition : undefined,
-      droppedThirdStrikeKind: plateResult === 'droppedThirdStrike' ? plate.droppedThirdStrikeKind : undefined })
+    const countResult = selectedResult === 'walk' || selectedResult === 'strikeoutSwinging' ||
+      selectedResult === 'strikeoutLooking' || selectedResult === 'strikeoutBunt'
+    if (selectedResult && timeline && (timeline.terminal
+      ? !fitsCountTerminal(timeline.terminal.result, selectedResult) : countResult)) {
+      setError('投球カウントと打席結果が一致しません。投球履歴を確認してください。')
+      return
+    }
+    const formerlyCounted = count?.terminal?.id === plate.terminalPitchId && count?.terminal !== undefined
+    const kept = plate.terminalPitchId && plate.terminalPitchId !== row.id && (!formerlyCounted || timeline?.terminal)
+      ? plate.terminalPitchId : undefined
+    const retainedResult = !plate.terminalPitchId || kept ? plate.result : undefined
+    const chosen = selectedResult ?? (timeline?.terminal && retainedResult && fitsCountTerminal(timeline.terminal.result, retainedResult)
+      ? retainedResult : timeline?.terminal?.result) ?? retainedResult
+    const terminalPitchId = selectedResult ? row.id : timeline?.terminal?.id ?? kept
+    sequenceBefore.current = plate
+    pitchAccepted.current = true
+    update({ pitches: next, result: chosen, terminalPitchId,
+      batterOutcome: chosen === plate.result ? plate.batterOutcome : undefined,
+      errorPosition: chosen === 'reachedOnError' ? plate.errorPosition : undefined,
+      droppedThirdStrikeKind: chosen === 'droppedThirdStrike' ? plate.droppedThirdStrikeKind : undefined })
     setPitch({})
     setContactPending(false)
     setError('')
@@ -173,25 +228,45 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
 
   function changePlateResult(result: PlateAppearance['result']) {
     const contact = contactPitchResult(result)
-    if (contactPending) {
-      if (!contact) { setError('打球に対応する打席結果を選ぶか、投球の選択を取り消してください。'); return }
-      savePitch(editedPitch?.result === 'inPlay' ? 'inPlay' : contact, result)
+    const terminalResults: Partial<Record<NonNullable<PlateAppearance['result']>, Pitch['result']>> = {
+      walk: 'ball', hitByPitch: 'hitByPitch', strikeoutLooking: 'calledStrike',
+      strikeoutSwinging: 'swingingStrike', strikeoutBunt: 'foulBunt',
+      droppedThirdStrike: 'terminalUnknown', interference: 'terminalUnknown', otherOut: 'terminalUnknown',
+    }
+    if (contactPending && result) {
+      savePitch(contact ?? terminalResults[result] ?? 'terminalUnknown', result)
       return
     }
     const terminal = pitches.at(-1)
     const hasContact = terminal?.result === 'hit' || terminal?.result === 'inPlayNonHit'
     if (hasContact && result && !contact) {
-      setError('最後の投球は打球です。先に投球内容で最後の投球を訂正または削除してください。')
+      setError('最後の投球は打球です。先に投球履歴で最後の投球を訂正または削除してください。')
+      return
+    }
+    if (count?.terminal && !fitsCountTerminal(count.terminal.result, result)) {
+      setError('このカウントでは、その打席結果を確定できません。投球履歴を訂正してください。')
       return
     }
     update({ result, errorPosition: result === 'reachedOnError' ? plate.errorPosition : undefined,
+      batterOutcome: result === plate.result ? plate.batterOutcome : undefined,
       droppedThirdStrikeKind: result === 'droppedThirdStrike' ? plate.droppedThirdStrikeKind : undefined,
+      terminalPitchId: result && (result === plate.result || count?.terminal || hasContact) ? plate.terminalPitchId : undefined,
       ...(hasContact && contact && { pitches: pitches.map(row => row === terminal ? { ...row, result: contact } : row) }) })
     setError('')
   }
 
   function replacePitchHistory(rows: Pitch[]) {
-    update({ pitches: rows })
+    const timeline = countPitches(rows, fullSequence)
+    const oldTerminal = plate.terminalPitchId
+    const formerlyCounted = count?.terminal?.id === oldTerminal && count?.terminal !== undefined
+    const kept = oldTerminal && rows.at(-1)?.id === oldTerminal && (!formerlyCounted || timeline?.terminal)
+    const chosen = timeline?.terminal && !timeline.invalid && fitsCountTerminal(timeline.terminal.result, plate.result)
+      ? plate.result : timeline?.terminal?.result ?? (kept || !oldTerminal ? plate.result : undefined)
+    sequenceBefore.current = plate
+    update({ pitches: rows, result: chosen, terminalPitchId: timeline?.terminal?.id ?? (kept ? oldTerminal : undefined),
+      batterOutcome: chosen === plate.result ? plate.batterOutcome : undefined,
+      errorPosition: chosen === 'reachedOnError' ? plate.errorPosition : undefined,
+      droppedThirdStrikeKind: chosen === 'droppedThirdStrike' ? plate.droppedThirdStrikeKind : undefined })
     setPitch({})
     setContactPending(false)
     setError('')
@@ -200,21 +275,24 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
   async function save(status: PlateAppearance['status']) {
     if (pending.current) return
     setError('')
-    if (pitchPending) { setTab(0); setError('入力中の投球は、投球結果（「打球」の場合は打席結果まで）を選ぶか、投球の選択を取り消してください。'); return }
-    if ((balls === '') !== (strikes === '')) { setTab(0); setError('最終投球前カウントはBとSを両方指定してください。'); return }
-    if (status === 'complete' && !plate.result) { setTab(1); setError(missingResult); return }
+    if (pitchPending) { setError('入力中の投球は、結果と必要な詳細を選ぶか、投球の選択を取り消してください。'); return }
+    if ((balls === '') !== (strikes === '')) { setError('最終投球前カウントはBとSを両方指定してください。'); return }
+    if (status === 'complete' && !plate.result) { setError(missingResult); return }
+    if (count?.invalid || count?.terminal && !fitsCountTerminal(count.terminal.result, plate.result)) {
+      setError('投球履歴と打席結果が一致しません。投球履歴を確認してください。')
+      return
+    }
     const resultError = pitchResultError(plate)
-    if (resultError) { setTab(1); setError(resultError); return }
+    if (resultError) { setError(resultError); return }
     const rbiText = rbiInput.trim()
     const rbi = rbiText === '' ? undefined : Number(rbiText)
     if (rbi !== undefined && (!/^\d+$/.test(rbiText) || !Number.isSafeInteger(rbi))) {
-      setTab(1)
       setError('打点は0以上の正確に記録できる整数で入力してください。')
       return
     }
     pending.current = true
     setBusy(true)
-    const next = { ...plate, status, rbi,
+    const next = { ...plate, status, rbi, pitchSequenceComplete: fullSequence && pitches.length ? true as const : undefined,
       beforeFinalPitch: balls === '' ? undefined : { balls: Number(balls), strikes: Number(strikes) } }
     try {
       await commit(data => updateMatchDetails(data, target, details => {
@@ -223,7 +301,9 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
         if (previous && (!stored || JSON.stringify(previous) !== JSON.stringify(stored))) {
           throw new InputError('この打席は別の操作で変更されました。内容を確認してから編集し直してください。')
         }
-        return { ...details, plateAppearances: previous
+        if (JSON.stringify(details.pitchers ?? []) !== JSON.stringify(initialPitchers) ||
+          details.currentPitcherId !== initialActivePitcherId) throw new InputError('投手設定が別の操作で変更されました。')
+        return { ...details, pitchers: pitchers.length ? pitchers : undefined, currentPitcherId: activePitcherId, plateAppearances: previous
           ? rows.map(row => row.id === next.id ? next : row)
           : [...rows, { ...next, order: nextOrder(rows) }] }
       }))
@@ -232,27 +312,31 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
     finally { pending.current = false; setBusy(false) }
   }
 
-  if (!enablesStrikeoutClassification && previous?.droppedThirdStrikeKind) return <section className="card">
-    <p>振り逃げの内訳を保護するため、この互換版ではこの打席を読み取り専用で扱います。</p>
+  if (!enablesStrikeoutClassification && (previous?.droppedThirdStrikeKind || details?.version === 5)) return <section className="card">
+    <p>新形式の情報を保護するため、この互換版ではこの打席を読み取り専用で扱います。</p>
     <button type="button" className="action" onClick={onClose}>戻る</button>
   </section>
 
   return <section className="card batting-editor batting-editor-with-save" ref={editor}>
     <h2>第{plate.order}打席</h2>
     <fieldset className="batting-form" disabled={busy}>
-      <div className="batting-tabs" role="tablist" aria-label="打席の入力区分">
-        {tabs.map((label, index) => <button key={label} type="button" className="action" id={tabId + '-tab-' + index}
-          role="tab" aria-selected={tab === index} aria-controls={tabId + '-panel'} tabIndex={tab === index ? 0 : -1}
-          onClick={() => setTab(index)} onKeyDown={event => {
-            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-            event.preventDefault()
-            const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index
-            setTab(next)
-            event.currentTarget.ownerDocument.getElementById(tabId + '-tab-' + next)?.focus()
-          }}>{index === 0 ? '① ' : '② '}{label}</button>)}
-      </div>
-      <div id={tabId + '-panel'} role="tabpanel" aria-labelledby={tabId + '-tab-' + tab} className="batting-panel">
-        {tab === 0 ? <>
+      <p role="status">第{editedPitch?.order ?? nextOrder(pitches)}球 · B {count?.balls ?? '不明'} · S {count?.strikes ?? '不明'} · O {plate.outs ?? '不明'}</p>
+      <fieldset className="fields"><legend>投手設定</legend>
+        <label>投手（次の投球）<select value={pitcherId ?? ''} disabled={pitchPending}
+          onChange={event => selectPitcher(event.target.value || undefined)}>
+          <option value="">未設定</option>{pitchers.map((item, index) => <option value={item.id} key={item.id}>投手{index + 1}</option>)}
+        </select></label>
+        {pitcherId && <label>この投手の利き腕を訂正<select value={handOf(pitcherId)} disabled={pitchPending}
+          onChange={event => setPitchers(rows => rows.map(item => item.id === pitcherId ? { ...item, hand: event.target.value as PitcherHand } : item))}>
+          <option value="unknown">不明</option><option value="right">右</option><option value="left">左</option>
+        </select></label>}
+        <button type="button" className="action" disabled={pitchPending} onClick={() => {
+          const id = crypto.randomUUID()
+          setPitchers(rows => [...rows, { id, hand: 'unknown' }])
+          selectPitcher(id)
+        }}>投手交代・新規投手</button>
+      </fieldset>
+      <div className="batting-panel">
           <div className="batting-choices" role="group" aria-label="打席の左右（任意）">
             <button type="button" className="action" aria-pressed={plate.batterSide === 'right'}
               onClick={() => update({ batterSide: 'right' })}>右打者</button>
@@ -261,12 +345,10 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
             <button type="button" className="action" aria-pressed={plate.batterSide === undefined}
               onClick={() => update({ batterSide: undefined })}>未記録</button>
           </div>
-          <StrikeZone location={pitch.location} pitches={diagramPitches} plateResult={plate.result} confirmed={plate.status === "complete" && !previewPitch} pitchCount={plate.pitchCount}
-            onSelect={location => setPitch(current => ({ ...current, location }))} />
-          <fieldset className="batting-choices"><legend>球種</legend>
+          <fieldset className="pitch-type-grid"><legend>球種</legend>
             {pitchTypes.map(type => <button key={pitchNameKey(type.name)} type="button" className="action"
               aria-pressed={pitch.type && pitchNameKey(displayPitchType(pitch.type).name) === pitchNameKey(type.name)}
-              onClick={() => selectPitchType(type)}>{type.symbol ? type.symbol + ' ' : ''}{type.name}</button>)}
+              onClick={() => selectPitchType(type)}>{pitcherPitchType(type, displayedHand).symbol} {type.name}</button>)}
           </fieldset>
           <details className="batting-extra">
             <summary>別の球種を入力</summary>
@@ -281,24 +363,36 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
               setExtraPitch('')
             }}>この球種を選択</button>
           </details>
-          <p className="hint" id={tabId + '-pitch-result-hint'}>
-            球種と位置を選び、投球結果を押すと投球一覧に反映されます。「打球」は次の画面で打席結果を選んでから反映されます。端末に保存するには「下書き保存」または「打席を確定」を押してください。
-          </p>
-          <fieldset className="batting-choices" aria-describedby={tabId + '-pitch-result-hint'}><legend>投球結果</legend>
-            <button type="button" className="action" disabled={!pitch.location || !pitch.type}
-              onClick={() => {
-                setContactPending(true)
-                setError('')
-                setTab(1)
-                requestAnimationFrame(() => document.getElementById(tabId + '-result')?.focus())
-              }}>打球</button>
-            {Object.entries(pitchLabels).filter(([value]) => value !== 'hit' && value !== 'inPlayNonHit' && (value !== 'inPlay' || editedPitch?.result === 'inPlay')).map(([value, label]) => <button key={value} type="button" className="action"
-              disabled={!pitch.location || !pitch.type} aria-pressed={pitch.result === value}
-              onClick={() => savePitch(value as Pitch['result'])}>{label}</button>)}
+          <StrikeZone location={pitch.location} pitches={pitches} pending={previewPitch} pitchers={pitchers}
+            plateResult={plate.result} confirmed={plate.status === 'complete'} pitchCount={plate.pitchCount}
+            terminalPitchId={plate.terminalPitchId} batterOutcome={plate.batterOutcome}
+            onSelect={pitch.type ? location => setPitch(current => ({ ...current, location })) : undefined} />
+          <p className="hint">球種、コース、投球結果の順に入力します。端末への保存は下書き保存または打席を確定で行います。</p>
+          <fieldset className="pitch-result-grid"><legend>投球結果</legend>
+            {(['ball', 'swingingStrike', 'calledStrike', 'foul', 'foulBunt'] as const).map(value =>
+              <button key={value} type="button" className={'action' + (value === 'ball' ? ' pitch-ball' : '')}
+                disabled={!pitch.location || !pitch.type || contactPending || !pitch.id && !!plate.terminalPitchId}
+                onClick={() => savePitch(value)}>{pitchLabels[value]}</button>)}
+            {(['out', 'reached'] as const).map(group => <button key={group} type="button" className="action"
+              disabled={!pitch.location || !pitch.type || contactPending || !pitch.id && !!plate.terminalPitchId}
+              onClick={() => { setEndGroup(group); setContactPending(true); setError('') }}>{group === 'out' ? 'アウト' : '出塁'}</button>)}
           </fieldset>
+          {contactPending && <fieldset className="pitch-result-grid"><legend>打席結果の詳細</legend>
+            {(endGroup === 'out' ? outReasons : reachedReasons).map(result => <button key={result} type="button"
+              className="action" onClick={() => changePlateResult(result)}>{resultLabels[result]}</button>)}
+            <button type="button" className="action" onClick={() => setContactPending(false)}>理由の選択を取り消す</button>
+          </fieldset>}
           <div className="form-actions">
             <button type="button" className="action" disabled={!pitches.length}
-              onClick={() => replacePitchHistory(pitches.slice(0, -1))}>投球を取り消し</button>
+              onClick={() => {
+                if (sequenceBefore.current) {
+                  setPlate(sequenceBefore.current)
+                  sequenceBefore.current = undefined
+                  setPitch({})
+                  setContactPending(false)
+                  setError('')
+                } else replacePitchHistory(pitches.slice(0, -1))
+              }}>直前の投球を取り消し</button>
             <button type="button" className="action danger" disabled={!pitches.length} onClick={() => {
               if (window.confirm('この打席の投球履歴をすべて削除しますか？')) replacePitchHistory([])
             }}>全てリセット</button>
@@ -309,13 +403,13 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
           <p className="hint" role="status">{pitch.location ? '投球位置：' + pitchLocationLabel(pitch.location) : '投球は省略できます。'}</p>
           {pitches.length > 0 && <ol className="entries" aria-label="記録した投球">
             {pitches.map(row => {
-              const type = displayPitchType(row.type)
+              const type = pitcherPitchType(row.type, handOf(row.pitcherId))
               return <li key={row.id}>
                 <p>{row.order}球目 · {type.symbol} {type.name} · {pitchLabels[row.result]} · {pitchLocationLabel(row.location)}</p>
                 <div className="form-actions">
-                  <button type="button" className="action" onClick={() => { setPitch(row); setContactPending(false); setError('') }}>{row.order}球目を編集</button>
+                  <button type="button" className="action" onClick={() => { pitchAccepted.current = false; setPitch(row); setContactPending(false); setError('') }}>{row.order}球目を編集</button>
                   <button type="button" className="action" onClick={() => {
-                    update({ pitches: pitches.filter(item => item.id !== row.id).map((item, index) => ({ ...item, order: index + 1 })) })
+                    replacePitchHistory(pitches.filter(item => item.id !== row.id).map((item, index) => ({ ...item, order: index + 1 })))
                     if (pitch.id === row.id) { setPitch({}); setContactPending(false) }
                     setError('')
                   }}>{row.order}球目を削除</button>
@@ -331,12 +425,18 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
           </fieldset>
           <CountSelect label="アウト数（打席時・任意）" symbol="O" max={2} value={plate.outs?.toString() ?? ''}
             onChange={value => update({ outs: value === '' ? undefined : Number(value) })} />
-        </> : <div className="batting-result-fields">
-          {contactPending && <div>
-            <p className="hint">打席結果を選ぶと、選択中の投球を打球として記録します。</p>
-            <button type="button" className="action" onClick={() => { setPitch({}); setContactPending(false); setError(''); setTab(0) }}>投球の選択を取り消す</button>
-          </div>}
-          <label>打席結果<select id={tabId + '-result'} value={contactPending ? '' : plate.result ?? ''}
+          <label className="checkbox"><input type="checkbox" checked={!fullSequence} onChange={event => {
+            const whole = !event.target.checked
+            const derived = countPitches(pitches, whole)
+            setFullSequence(whole)
+            if (derived?.terminal && !derived.invalid) {
+              update({ result: fitsCountTerminal(derived.terminal.result, plate.result) ? plate.result : derived.terminal.result,
+                terminalPitchId: derived.terminal.id, batterOutcome: undefined })
+            }
+          }} />
+            途中または一部の投球だけを記録</label>
+        <div className="batting-result-fields">
+          <label>打席結果<select id={tabId + '-result'} value={plate.result ?? ''} disabled={contactPending}
             onChange={event => changePlateResult((event.target.value || undefined) as PlateAppearance['result'])}>
             <option value="">未入力</option>{Object.entries(resultLabels).map(([value, label]) => <option key={value} value={value}
               disabled={contactPending && !contactPitchResult(value as PlateAppearance['result'])}>{label}</option>)}
@@ -348,6 +448,12 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
             }}>
               <option value="">詳細不明</option>
               {Object.entries(droppedThirdStrikeLabels).map(([kind, label]) => <option key={kind} value={kind}>{label}による振り逃げ</option>)}
+            </select>
+          </label>}
+          {ambiguousOutcome(plate.result) && <label>打者本人の結果
+            <select value={plate.batterOutcome ?? ''} onChange={event => update({ batterOutcome:
+              event.target.value === 'out' ? 'out' : event.target.value === 'reached' ? 'reached' : undefined })}>
+              <option value="">不明</option><option value="out">アウト</option><option value="reached">出塁</option>
             </select>
           </label>}
           <BallField point={plate.fieldPoint} onSelect={fieldPoint => update({ fieldPoint })} />
@@ -368,13 +474,13 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
             <option value="">未入力</option>{Object.entries(buntLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select></label>
           <p className="hint">バント安打は「単打」と「バント」、試行の結果は「バントの試行・成否」に記録します。</p>
-        </div>}
+        </div>
       </div>
       <fieldset className="fields"><legend>打席の振り返り（任意）</legend>
         {reflections.map(([key, label]) => <label key={key}>{label}<textarea rows={2} value={plate[key] ?? ''}
           onChange={event => update({ [key]: event.target.value })} /></label>)}
       </fieldset>
-      <div><button type="button" className="action" onClick={onClose}>キャンセル</button></div>
+      <div><button type="button" className="action" onClick={() => { if (!dirty || window.confirm('未保存の変更を破棄しますか？')) onClose() }}>キャンセル</button></div>
       <div className="batting-save-bar" ref={saveBar} role="group" aria-label="打席の保存">
         {error && <p role="alert" className="error">{error}</p>}
         <div className="batting-save-actions">

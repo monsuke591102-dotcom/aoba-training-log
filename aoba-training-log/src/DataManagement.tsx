@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { ChevronLeft, Database } from 'lucide-react'
-import { BackupError, backupMatchesRestoreSnapshot, backupRestoreData, compareBackupCounts, decodeBackup, encodeBackup, replacedStrikeoutDetails, replacesMatches, restoreBackup, restoreChange, type Backup } from './backup'
+import { BackupError, backupMatchesRestoreSnapshot, backupRestoreData, compareBackupCounts, decodeBackup, encodeBackup, replacedStrikeoutDetails, replacesMatches, replacesPitcherDetails, restoreBackup, restoreChange, type Backup } from './backup'
 import { localDate } from './dates'
 import type { MatchEntry, TrainingData } from './model'
 import { readCategorySettings, type CategorySettings } from './menuCategories'
@@ -52,7 +52,8 @@ export function DataManagement({ back, restore, read, owner = 'ゲスト', prese
   const restored = preview && backupRestoreData(preview.backup, preview.current, preserveLocalDetails)
   const matchRisk = preview && replacesMatches(preview.current, restored)
   const strikeoutReplacements = preview ? replacedStrikeoutDetails(preview.current, restored) : []
-  const strikeoutRisk = strikeoutReplacements.length > 0
+  const pitcherRisk = !!preview && replacesPitcherDetails(preview.current, restored)
+  const strikeoutRisk = strikeoutReplacements.length > 0 || pitcherRisk
   const savedCurrentPreview = preview !== undefined && savedRecoverySnapshot === JSON.stringify(preview.current)
   const requiresBackupConfirmation = matchRisk || strikeoutRisk
   const restoreBlocked = (requiresBackupConfirmation && !backupConfirmed) || (strikeoutRisk && !savedCurrentPreview)
@@ -270,7 +271,8 @@ export function DataManagement({ back, restore, read, owner = 'ゲスト', prese
       {requiresBackupConfirmation && <div className="fields">
         <p className="restore-warning">現在の試合記録や振り返りの一部が置き換わります。復元前に「バックアップを保存」で現在のデータを保存してください。</p>
         {strikeoutRisk && <>
-          <p className="restore-warning">現在の振り逃げの内訳 {strikeoutReplacements.length}件が失われるか変更されます。</p>
+          {pitcherRisk && <p className="restore-warning">投手・終球情報を含む試合が変更されます。</p>}
+          {strikeoutReplacements.length > 0 && <p className="restore-warning">現在の振り逃げの内訳 {strikeoutReplacements.length}件が失われるか変更されます。</p>}
           <ul className="compact-list">{strikeoutReplacements.map(row => <li key={row.matchId + ':' + row.plateId}>
             {row.date} {row.opponent} · 試合ID {row.matchId} · 第{row.order}打席 · {row.kind === 'swinging' ? '空振り' : '見逃し'}
           </li>)}</ul>

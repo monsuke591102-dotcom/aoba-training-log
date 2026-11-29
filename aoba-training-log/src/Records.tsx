@@ -184,7 +184,7 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
     const ownerAppearances = data.matches?.flatMap(match => match.details?.plateAppearances ?? []) ?? []
     if (view.mode === 'review') {
       const entry = matchEntries.find(item => item.id === view.id)
-      if (entry?.match) return <MatchReview key={entry.id} onClose={onClose} commit={commit}
+      if (entry?.match) return <MatchReview details={entry.match.details} key={entry.id} onClose={onClose} commit={commit}
         target={entry.record ? { recordId: entry.record.id } : entry.match.recordId ? undefined : { matchId: entry.match.id }}
         description={`${entry.date} · ${matchTitle(entry.id, entry.date, entry.match.details?.opponent)}`}
         appearances={entry.match.details?.plateAppearances ?? []} ownerAppearances={ownerAppearances} />
@@ -193,7 +193,7 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
       if (entry && (entry.record || (entry.match && !entry.match.recordId))) {
         const target = entry.record ? { recordId: entry.record.id } : { matchId: entry.match!.id }
         const details = entry.match?.details
-        if (view.kind === 'batting') return <BattingEditor key={entry.id} commit={commit} onClose={onClose}
+        if (view.kind === 'batting') return <BattingEditor details={details} key={entry.id} commit={commit} onClose={onClose}
           target={target} appearances={details?.plateAppearances ?? []} ownerAppearances={ownerAppearances} />
         if (view.kind === 'running') return <BaserunningEditor key={entry.id} commit={commit} onClose={onClose}
           target={target} details={details} />

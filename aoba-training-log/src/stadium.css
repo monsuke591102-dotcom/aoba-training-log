@@ -675,3 +675,12 @@ div.strike-grid, div.ball-field { cursor: default; }
   .match-discipline { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .match-discipline > div { grid-column: 1 / -1; overflow-wrap: anywhere; }
 }
+
+.strike-home-plate { display: block; width: 60%; margin: .25rem auto 0; color: #9fb7d6; pointer-events: none; }
+.zone-marker { width: 9.6%; }
+.zone-marker-number { font-weight: 850; }
+.zone-selection:has(.zone-marker-badge) { width: 9.6%; height: auto; aspect-ratio: 1; border-style: dashed; }
+.pitch-type-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.pitch-result-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.pitch-type-grid .action, .pitch-result-grid .action { min-height: 44px; min-width: 0; overflow-wrap: anywhere; }
+.pitch-result-grid .pitch-ball { grid-column: 1 / -1; }

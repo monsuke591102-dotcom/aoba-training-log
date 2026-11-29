@@ -70,7 +70,7 @@ test('試合詳細v4はJSON v5で往復し、旧JSON置換と未確認の同版�
 test('未知の試合詳細を空扱いせず基礎データと専用DBを保持する', async () => {
   const name = crypto.randomUUID()
   const base = createStorage(name + '-base')
-  const future = { ...standalone, details: { ...standalone.details!, version: 5 } }
+  const future = { ...standalone, details: { ...standalone.details!, version: 6 } }
   const db = await openDB(name, 2, { upgrade(database) { database.createObjectStore('owners') } })
   try {
     const fixture = { migrated: true, matches: [future] }

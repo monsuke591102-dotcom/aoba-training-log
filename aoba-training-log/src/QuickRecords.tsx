@@ -29,9 +29,10 @@ export function QuickRecords({ data, commit, date, today = date, kind, onDraft }
   const ids = plannedMenuIds(data, date, today)
   const enabled = data.menus.filter(menu => menu.enabled)
   const visible = enabled.filter(menu => ids.has(menu.id))
-  const conditional = optional.filter(item => !item.menuId || !ids.has(item.menuId))
+  const conditional = optional.filter(item => item.mode === 'check' || !item.menuId || !ids.has(item.menuId))
   const other = enabled.filter(menu => !ids.has(menu.id) && !conditional.some(item => item.menuId === menu.id))
-  const notesOnly = scheduled.filter(item => !visible.some(menu => menu.id === item.menuId))
+  const notesOnly = scheduled.filter(item => item.mode === 'check' || !visible.some(menu => menu.id === item.menuId))
+  const selectedDay = date === today ? '今日' : '選択日'
 
   function itemLabel(item: RoutineItem) {
     const menu = data.menus.find(menu => menu.id === item.menuId)
@@ -128,27 +129,28 @@ export function QuickRecords({ data, commit, date, today = date, kind, onDraft }
   return <section className="club-panel quick-panel" id="home-quick-records" tabIndex={-1} aria-labelledby="home-quick-title">
     <h2 id="home-quick-title">{date === today ? '今日のクイック記録' : date + ' のクイック記録'}</h2>
     <p className="hint">入力した数量は「一括保存」で記録します。個別の練習を追加する場合は詳細入力を使えます。</p>
-    {!visible.length && !notesOnly.length && <p className="hint">今日の対象メニューはありません。条件付きメニューやその他のメニューを確認できます。</p>}
-    {rows(visible)}
-    {notesOnly.length > 0 && <ul className="entries">{notesOnly.map(item => <li key={item.id}>
+    {!visible.length && !notesOnly.length && <p className="hint">対象メニューがありません。条件付きメニューやその他のメニューを確認できます。</p>}
+    {date === today && rows(visible)}
+    {notesOnly.length > 0 && <div className="day-section"><h3>完了チェック・計画内容</h3><ul className="entries">{notesOnly.map(item => <li key={item.id}>
       <strong>{itemLabel(item)}</strong><RoutineNote item={item} />
       {item.mode === 'check'
-        ? <label className="routine-check"><input type="checkbox" disabled={busy}
+        ? <label className="routine-check"><input type="checkbox" aria-label={itemLabel(item) + "の完了"} disabled={busy || date > today}
           checked={data.routineCompletions?.some(row => row.date === date && row.itemId === item.id) ?? false}
           onChange={event => complete(item, event.target.checked)} />完了</label>
         : <p className="hint">計画の内容を表示</p>}
-    </li>)}</ul>}
+    </li>)}</ul></div>}
     {scheduled.some(item => additions.has(item.id)) && <div className="form-actions">
       {scheduled.filter(item => additions.has(item.id)).map(item => <button key={item.id} type="button" className="action"
-        disabled={busy} onClick={() => add(item, false)}>{itemLabel(item)}を今日の計画から外す</button>)}
+        disabled={busy} onClick={() => add(item, false)}>{itemLabel(item)}を{selectedDay}の計画から外す</button>)}
     </div>}
     {conditional.length > 0 && <details className="quick-help">
       <summary>条件付き・任意のメニュー</summary>
       <ul className="entries">{conditional.map(item => <li key={item.id}><strong>{itemLabel(item)}</strong><RoutineNote item={item} />
-        <button type="button" className="action edit-menu" disabled={busy} aria-label={itemLabel(item) + 'を今日に追加'}
-          onClick={() => add(item, true)}>今日に追加</button>
+        <button type="button" className="action edit-menu" disabled={busy} aria-label={itemLabel(item) + 'を' + selectedDay + 'に追加'}
+          onClick={() => add(item, true)}>{selectedDay}に追加</button>
       </li>)}</ul>
     </details>}
+    {date !== today && rows(visible)}
     {other.some(menu => !favoriteIds.has(menu.id)) && <details className="quick-help"><summary>その他のメニューを表示</summary>{rows(other.filter(menu => !favoriteIds.has(menu.id)))}</details>}
     {favorites.length > 0 && <details className="quick-help"><summary>よく使う予定外メニュー</summary>{rows(favorites)}</details>}
     <div className="form-actions">

@@ -10,7 +10,7 @@ import { errorMessage, type Commit } from './Records'
 import { trainingDays } from './trainingDays'
 import { QuickRecords } from './QuickRecords'
 import { trainingKinds } from './training'
-import { isMenuDeleted, isMenuHidden, plannedMenuIds } from './routines'
+import { isMenuDeleted, isMenuHidden, plannedMenuIds, routineCompletionsForDate } from './routines'
 
 const activityIcons = { 自主練: Dumbbell, チーム練習: Users, 試合: Flag, 休養日: Moon }
 const activityClasses = { 自主練: 'solo', チーム練習: 'team', 試合: 'game', 休養日: 'rest' }
@@ -107,6 +107,7 @@ export function Calendar({ data, commit, onRecord, onReflection, initialDate, on
   const plan = data.plans.find(item => item.date === selected)
   const records = data.records.filter(item => item.date === selected)
   const additionalMatches = (data.matches ?? []).filter(match => match.date === selected && !records.some(record => record.id === match.recordId))
+  const completions = routineCompletionsForDate(data, selected)
   const rest = data.rests.some(item => item.date === selected)
   const skips = data.skippedMenus.filter(item => item.date === selected)
   const visibleMenu = (id: string) => !isMenuDeleted(data, selected, id) && (selected < today || !isMenuHidden(data.menus, id))
@@ -201,7 +202,11 @@ export function Calendar({ data, commit, onRecord, onReflection, initialDate, on
         <div className="day-section">
           <h3>実績</h3>
           {rest && <p className="kind-line"><ActivityIcon kind="休養日" />休養日を記録済み</p>}
-          {!rest && records.length === 0 && additionalMatches.length === 0 && <p className="hint">まだ記録がありません。</p>}
+          {!rest && records.length === 0 && additionalMatches.length === 0 && completions.length === 0 && <p className="hint">まだ記録がありません。</p>}
+          {completions.length > 0 && <div>
+            <h4>完了チェック済み</h4>
+            <ul className="compact-list">{completions.map(item => <li key={item.id}>{item.name}</li>)}</ul>
+          </div>}
           <ul className="entries">{records.map(record => <li key={record.id}>
             <p className="kind-line hint"><ActivityIcon kind={record.kind} />{record.kind}</p>
             <p className="entry-title">{record.menuName} <span className="record-amount">{record.amount}{record.unit}</span></p>

@@ -286,3 +286,25 @@ test('完了チェックは実績数量やポイントに置き換えず、バ�
   expect(decodeBackup(encodeBackup(checked, now)).data.routineCompletions).toEqual([{ date: monday, itemId: 'check' }])
   expect(setRoutineCompletion(checked, monday, 'check', false).routineCompletions).toEqual([])
 })
+
+test('遡及チェックは対象日の計画・任意追加・休養日を尊重し、集計を変えない', () => {
+  const check: RoutineItem = { id: 'check', name: 'ストレッチ', mode: 'check',
+    schedule: 'daily', weekdays: [], note: '', condition: '' }
+  const optional = { ...check, id: 'optional', schedule: 'conditional' as const }
+  const baseline = saveRoutine(initialData(), { id: 'past-check', startsOn: monday, items: [check, optional] }, now)
+  expect(() => setRoutineCompletion(baseline, monday, 'optional', true)).toThrow('選択日')
+  const planned = setRoutineAddition(baseline, monday, 'optional', true)
+  const later = setRoutineCompletion(planned, wednesday, 'check', true)
+  const checked = setRoutineCompletion(setRoutineCompletion(later, monday, 'check', true), monday, 'optional', true)
+  expect(setRoutineCompletion(checked, monday, 'check', true)).toBe(checked)
+  expect(checked.records).toBe(baseline.records)
+  expect(managementProgress(checked, now)).toEqual(managementProgress(baseline, now))
+  const restored = decodeBackup(encodeBackup(checked, now)).data
+  expect(setRoutineCompletion(restored, monday, 'check', false).routineCompletions).toEqual([
+    { date: wednesday, itemId: 'check' }, { date: monday, itemId: 'optional' },
+  ])
+  expect(() => setRoutineCompletion(restored, '2099-01-01', 'check', true)).toThrow('未来日')
+  expect(() => setRoutineCompletion({
+    ...restored, plans: [{ date: monday, kind: '休養日' }],
+  }, monday, 'check', true)).toThrow('休養日')
+})

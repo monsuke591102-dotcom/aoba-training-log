@@ -150,9 +150,20 @@ export function planTarget(data: TrainingData, date: LocalDate, menu: Menu) {
 }
 
 
+export function routineCompletionsForDate(data: TrainingData, date: LocalDate) {
+  const items = routineForDate(data, date)?.items ?? []
+  const ids = new Set(data.routineCompletions?.filter(row => row.date === date).map(row => row.itemId))
+  return [...ids].map(id => ({ id, name: items.find(item => item.id === id)?.name ?? '名称不明の完了メニュー' }))
+}
+
 export function setRoutineCompletion(data: TrainingData, date: LocalDate, itemId: string, done: boolean): TrainingData {
-  if (!isLocalDate(date) || !dailyRoutine(data, date).selected.some(item => item.id === itemId && item.mode === 'check')) {
-    throw new InputError('今日の計画を確認してください。')
+  const today = localDate(new Date())
+  if (!isLocalDate(date) || date > today) throw new InputError('未来日の完了チェックは記録できません。')
+  if (done && (data.rests.some(row => row.date === date) || data.plans.some(row => row.date === date && row.kind === '休養日'))) {
+    throw new InputError('休養日は完了チェックを記録できません。')
+  }
+  if (!dailyRoutine(data, date, today).selected.some(item => item.id === itemId && item.mode === 'check')) {
+    throw new InputError('選択日の練習計画を確認してください。')
   }
   const old = data.routineCompletions ?? []
   const rest = old.filter(item => item.date !== date || item.itemId !== itemId)

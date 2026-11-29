@@ -237,11 +237,11 @@
 .batting-editor :is(button, summary, input, select, textarea):focus-visible {
   outline: 2px solid #fff2a9; outline-offset: 2px;
 }
-.batting-diagram { margin: 0; min-width: 0; }
+.batting-diagram { --strike-grid-max: 28rem; margin: 0; min-width: 0; }
 .batting-diagram figcaption { margin-bottom: 6px; font-weight: 700; color: #b9dfff; }
 .strike-grid {
-  position: relative; display: block; width: 100%; max-width: 28rem;
-  margin-inline: auto; aspect-ratio: 1;
+  position: relative; display: block; width: 100%; max-width: var(--strike-grid-max);
+  margin-inline: auto; aspect-ratio: 5 / 8;
   padding: 0; border: 0; background: #12283d;
   cursor: crosshair; touch-action: manipulation;
 }
@@ -677,7 +677,7 @@ div.strike-grid, div.ball-field { cursor: default; }
   .match-discipline > div { grid-column: 1 / -1; overflow-wrap: anywhere; }
 }
 
-.strike-home-plate { display: block; width: 60%; margin: .25rem auto 0; color: #9fb7d6; pointer-events: none; }
+.strike-home-plate { display: block; width: min(60%, calc(var(--strike-grid-max) * .6)); margin: .25rem auto 0; color: #9fb7d6; pointer-events: none; }
 .zone-marker { width: 9.6%; }
 .zone-marker-number { font-weight: 900; }
 .zone-selection:has(.zone-marker-badge) { width: 9.6%; height: auto; aspect-ratio: 1; border-style: dashed; }
@@ -711,6 +711,7 @@ div.strike-grid, div.ball-field { cursor: default; }
 .pitcher-controls, .pitch-history li { display: grid; gap: 4px; }
 .pitcher-hands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .pitcher-hands [aria-pressed="true"] { outline: 2px solid #ffd27b; background: #315780; }
+.pitch-input-diagram { --strike-grid-max: clamp(10rem, 25svh, 15rem); }
 .pitch-input-diagram figcaption { margin-bottom: 2px; }
 .pitch-result-grid .action[data-tone="ball"] { --pitch-button: #65de91; }
 .pitch-result-grid .action[data-tone="strike"] { --pitch-button: #ffda59; }

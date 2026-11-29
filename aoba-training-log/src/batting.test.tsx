@@ -135,7 +135,7 @@ test('保存済みのカーブは元のスナップショットを保ち、選�
   ]} />)
   expect(html).toContain('data-symbol="◣" data-tone="hit"')
   expect(html).toContain('<polygon class="zone-marker-symbol" points="0,0 100,100 0,100"')
-  expect(html).toMatch(/<text class="zone-marker-number" x="33" y="67"[^>]*>1<\/text>/)
+  expect(html).toMatch(/<text class="zone-marker-number" x="36" y="55"[^>]*>1<\/text>/)
   expect(legacy.symbol).toBe('◢')
   const custom = { ...legacy, id: 'custom' }
   expect(displayPitchType(custom)).toBe(custom)

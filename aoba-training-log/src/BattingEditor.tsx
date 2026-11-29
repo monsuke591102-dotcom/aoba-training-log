@@ -346,9 +346,12 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
               onClick={() => update({ batterSide: undefined })}>未記録</button>
           </div>
           <fieldset className="pitch-type-grid"><legend>球種</legend>
-            {pitchTypes.map(type => <button key={pitchNameKey(type.name)} type="button" className="action"
-              aria-pressed={pitch.type && pitchNameKey(displayPitchType(pitch.type).name) === pitchNameKey(type.name)}
-              onClick={() => selectPitchType(type)}>{pitcherPitchType(type, displayedHand).symbol} {type.name}</button>)}
+            {pitchTypes.map(type => <button key={pitchNameKey(type.name)} type="button" className="action" title={type.name}
+              aria-pressed={!!pitch.type && pitchNameKey(displayPitchType(pitch.type).name) === pitchNameKey(type.name)}
+              onClick={() => selectPitchType(type)}>
+              <span className="pitch-type-symbol" aria-hidden="true">{pitcherPitchType(type, displayedHand).symbol}</span>{' '}
+              <span className="pitch-type-name">{type.name}</span>
+            </button>)}
           </fieldset>
           <details className="batting-extra">
             <summary>別の球種を入力</summary>
@@ -367,7 +370,6 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
             plateResult={plate.result} confirmed={plate.status === 'complete'} pitchCount={plate.pitchCount}
             terminalPitchId={plate.terminalPitchId} batterOutcome={plate.batterOutcome}
             onSelect={pitch.type ? location => setPitch(current => ({ ...current, location })) : undefined} />
-          <p className="hint">球種、コース、投球結果の順に入力します。端末への保存は下書き保存または打席を確定で行います。</p>
           <fieldset className="pitch-result-grid"><legend>投球結果</legend>
             {(['ball', 'swingingStrike', 'calledStrike', 'foul', 'foulBunt'] as const).map(value =>
               <button key={value} type="button" className={'action' + (value === 'ball' ? ' pitch-ball' : '')}
@@ -417,7 +419,7 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
               </li>
             })}
           </ol>}
-          <p className="hint">記録投球数 {pitches.length}球（ここに登録した投球の数）</p>
+          <p className="hint">記録投球数 {pitches.length}球。端末への保存は「下書き保存」または「打席を確定」で行います。</p>
           {plate.pitchCount !== undefined && <p className="hint">旧記録の手入力球数 {plate.pitchCount}球</p>}
           <fieldset className="batting-counts"><legend>最終投球前カウント（任意）</legend>
             <CountSelect label="ストライク" symbol="S" max={2} value={strikes} onChange={setStrikes} />

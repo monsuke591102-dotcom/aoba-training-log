@@ -100,11 +100,11 @@ function pitchMarkers(pitches: DiagramPitch[]) {
 
 // These are the silhouettes of the same symbols shown on the pitch type buttons.
 const triangles: Record<string, { points: string; center: [number, number] } | undefined> = {
-  '◣': { points: '0,0 100,100 0,100', center: [33, 67] },
-  '◢': { points: '0,100 100,0 100,100', center: [67, 67] },
+  '◣': { points: '0,0 100,100 0,100', center: [36, 55] },
+  '◢': { points: '0,100 100,0 100,100', center: [64, 55] },
   '◀': { points: '0,50 100,0 100,100', center: [67, 50] },
   '▶': { points: '0,0 100,50 0,100', center: [33, 50] },
-  '▼': { points: '0,0 100,0 50,100', center: [50, 33] },
+  '▼': { points: '0,0 100,0 50,100', center: [50, 45] },
 }
 
 function PitchBadge({ pitch, tone, hand }: { pitch: DiagramPitch; tone: MarkerTone; hand?: PitcherHand }) {
@@ -112,7 +112,8 @@ function PitchBadge({ pitch, tone, hand }: { pitch: DiagramPitch; tone: MarkerTo
   const triangle = symbol && Object.hasOwn(triangles, symbol) ? triangles[symbol] : undefined
   const [x, y] = triangle?.center ?? [50, 50]
   const digits = String(pitch.order).length
-  const fontSize = Math.min(55, (triangle ? 90 : 115) / digits)
+  const fontSize = Math.min(64, (triangle ? 98 : 122) / digits)
+  const numberWidth = triangle && digits > 1 ? 48 : undefined
   return <svg className="zone-marker-badge" viewBox="0 0 100 100" data-symbol={symbol} data-tone={tone} role="img"
     aria-label={`${pitch.order}球目 · ${name}`}>
     {triangle ? <polygon className="zone-marker-symbol" points={triangle.points} />
@@ -120,7 +121,7 @@ function PitchBadge({ pitch, tone, hand }: { pitch: DiagramPitch; tone: MarkerTo
         : symbol && <text className="zone-marker-symbol" x="50" y="50" fontSize="100"
           textAnchor="middle" dominantBaseline="central">{symbol}</text>}
     <text className="zone-marker-number" data-number-only={!symbol || undefined} x={x} y={y} fontSize={fontSize}
-      textAnchor="middle" dominantBaseline="central">{pitch.order}</text>
+      textLength={numberWidth} lengthAdjust={numberWidth ? "spacingAndGlyphs" : undefined} textAnchor="middle" dominantBaseline="central">{pitch.order}</text>
   </svg>
 }
 
@@ -216,7 +217,7 @@ export function StrikeZone({ location, pitches, plateResult, confirmed = true, p
       {overflow.map(({ pitch }) => <PitchBadge key={pitch.id} pitch={pitch} tone={toneFor(pitch)} hand={handFor(pitch)} />)}
     </div>}
     <p className="hint">黄：ストライク・ファウル · 緑：ボール · 赤：アウト確定球 · 青：出塁確定球 · 灰：その他・判定不可</p>
-    {onSelect && <p className="hint" id="strike-grid-help">枠の内外をタップできます。キーボードでは矢印で移動、Shift＋矢印で微調整できます。</p>}
+    {onSelect && <p className="sr-only" id="strike-grid-help">枠の内外をタップできます。キーボードでは矢印で移動、Shift＋矢印で微調整できます。</p>}
   </figure>
 }
 

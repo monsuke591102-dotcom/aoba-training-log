@@ -2,9 +2,10 @@ import { CalendarDays } from 'lucide-react'
 import { PlanMenuStatus } from './PlanMenuStatus'
 import { ScreenTitle } from './ScreenTitle'
 import { useId, useRef, useState, type FormEvent } from 'react'
-import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Moon, Users } from 'lucide-react'
+import { Check } from 'lucide-react'
+import { ActivityCalendar, ActivityIcon } from './ActivityCalendar'
 import { deletePlan, savePlan, setRest } from './activities'
-import { fromLocalDate, localDate, monthGrid } from './dates'
+import { fromLocalDate, localDate } from './dates'
 import type { DayKind, LocalDate, Plan, TrainingData, TrainingKind } from './model'
 import { errorMessage, type Commit } from './recordFeedback'
 import { trainingDays } from './trainingDays'
@@ -12,16 +13,8 @@ import { QuickRecords } from './QuickRecords'
 import { trainingKinds } from './training'
 import { isMenuDeleted, isMenuHidden, plannedMenuIds, routineCompletionsForDate } from './routines'
 
-const activityIcons = { 自主練: Dumbbell, チーム練習: Users, 試合: Flag, 休養日: Moon }
-const activityClasses = { 自主練: 'solo', チーム練習: 'team', 試合: 'game', 休養日: 'rest' }
 const kinds: DayKind[] = [...trainingKinds, '休養日']
-const months = new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'long' })
-const longDate = new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' })
-
-export function ActivityIcon({ kind }: { kind: DayKind }) {
-  const Icon = activityIcons[kind]
-  return <Icon size={15} aria-hidden="true" className={'activity-icon ' + activityClasses[kind]} />
-}
+const longDate = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'full' })
 
 function PlanEditor({ data, date, existing, commit, close }: {
   data: TrainingData; date: LocalDate; existing?: Plan; commit: Commit; close: () => void
@@ -145,28 +138,8 @@ export function Calendar({ data, commit, onRecord, onReflection, initialDate, on
     <>
       <ScreenTitle title="練習・試合予定" icon={CalendarDays} />
       <section className="card">
-        <div className="month-toolbar">
-          <button className="action" aria-label="前の月" disabled={busy} onClick={() => choose(localDate(new Date(month.getFullYear(), month.getMonth() - 1, 1)))}><ChevronLeft size={20} /></button>
-          <h2 aria-live="polite">{months.format(month)}</h2>
-          <button className="action" aria-label="次の月" disabled={busy} onClick={() => choose(localDate(new Date(month.getFullYear(), month.getMonth() + 1, 1)))}><ChevronRight size={20} /></button>
-        </div>
-        <div className="calendar-grid">
-          {'月火水木金土日'.split('').map(day => <span className="calendar-weekday" key={day}>{day}</span>)}
-          {monthGrid(month).map(date => {
-            const day = fromLocalDate(date)
-            const activityDay = activity.get(date)
-            const markers = kinds.flatMap(kind => (['plans', 'actual'] as const)
-              .filter(group => activityDay?.[group].has(kind))
-              .map(group => ({ kind, label: (group === 'plans' ? '予定' : '実績') + '：' + kind, group })))
-            return <button key={date} className={'calendar-day ' + (day.getMonth() !== month.getMonth() ? 'outside' : '')}
-              aria-current={date === today ? 'date' : undefined} aria-pressed={date === selected} disabled={busy}
-              aria-label={[longDate.format(day), ...markers.map(marker => marker.label), ...(skippedDates.has(date) ? ['見送りあり'] : [])].join('、')} onClick={() => choose(date)}>
-              {day.getDate()}
-              <span className="calendar-markers">{markers.map(marker => <span key={marker.label} className={marker.group === "plans" ? "scheduled-icon" : undefined}><ActivityIcon kind={marker.kind} /><small>{marker.group === "plans" ? "予" : "実"}</small></span>)}{skippedDates.has(date) && <span className="skip-marker" aria-hidden="true">−</span>}</span>
-            </button>
-          })}
-        </div>
-        <p className="hint">予＝予定／実＝実績</p><ul className="calendar-legend">{kinds.map(kind => <li key={kind}><ActivityIcon kind={kind} />{kind}</li>)}</ul>
+        <ActivityCalendar month={month} today={today} selected={selected} activity={activity} skipped={skippedDates} busy={busy}
+          onMonth={offset => choose(localDate(new Date(month.getFullYear(), month.getMonth() + offset, 1)))} onDate={choose} />
       </section>
 
       <section className="card">

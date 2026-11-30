@@ -745,3 +745,39 @@ div.strike-grid, div.ball-field { cursor: default; }
 .pitch-result-grid .action[data-tone]:disabled { opacity: .55; border-style: dashed; }
 .pitch-history li p, .batting-panel > .hint { margin: 0; }
 .pitch-history li .form-actions { margin: 0; }
+
+/* Shared activity calendar and compact self-practice controls. */
+[data-screen="予定"] .month-toolbar, [data-screen="記録"] .month-toolbar {
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; text-align: center;
+}
+.month-toolbar > h2 { justify-content: center; }
+.calendar-day { position: relative; }
+.calendar-day[aria-current="date"] .calendar-number { text-decoration: underline; text-underline-offset: .18em; }
+.calendar-key { line-height: 1.45; }
+.arena .scoreboard-body { grid-template-columns: minmax(120px, 43%) minmax(0, 1fr); column-gap: 10px; }
+.scoreboard-body > .score-plan { grid-column: 2; grid-row: 1; align-self: center; display: grid; gap: 3px; }
+.scoreboard-body > .score-plan .score-link { min-height: 44px; justify-self: start; text-align: left; }
+.arena .gauge { width: 100%; align-self: center; }
+.arena .gauge-text > .gauge-period { max-width: none; white-space: nowrap; font-size: clamp(.67rem, 3vw, .875rem); }
+.quick-quantity { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
+.quick-amount { display: flex; align-items: center; gap: 4px; flex: 0 1 88px; min-width: 0; }
+.quick-amount input { min-width: 0; width: 100%; min-height: 44px; padding-inline: 6px; font-size: 1rem; }
+.quick-steps { display: flex; flex-wrap: wrap; gap: 4px; }
+.quick-steps .action { min-height: 44px; min-width: 44px; padding-inline: 6px; }
+.quick-floor { flex-basis: 100%; color: #bfdbf6; font-size: .82rem; }
+.quick-check-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.quick-check-line label { min-height: 44px; flex-shrink: 0; }
+.location-picker { display: flex; flex-wrap: wrap; gap: 4px; margin-block: 6px; }
+.location-picker .action { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding-inline: 7px; }
+.picker-choice { min-height: 44px; }
+.match-list-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 52px; text-align: left; }
+.match-list-link strong, .match-list-link small { display: block; overflow-wrap: anywhere; }
+.match-list-link svg { flex: none; }
+.history-location h3 { display: flex; align-items: center; gap: 6px; border-radius: 6px; padding: 6px 8px; margin-block: 8px 4px; background: #213757; color: #dceaff; }
+.history-location[data-location="outdoor"] h3 { background: #303853; color: #ffe08c; }
+.history-location[data-location="indoor"] h3 { background: #164356; color: #b8ecff; }
+.quick-amount input, .picker-category select {
+  background: #091c36; color: #eef6ff; border: 1px solid #6688af; border-radius: 6px;
+}
+.picker-category { display: flex; align-items: center; gap: 8px; margin-block: 6px; }
+.picker-category select { min-height: 44px; min-width: 0; padding-inline: 6px; font-size: 1rem; }

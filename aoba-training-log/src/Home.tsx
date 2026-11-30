@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { CalendarDays, CalendarPlus, ChevronRight, Flag, NotebookPen } from 'lucide-react'
 import { Badges, type Badge } from './Badges'
 import { Baseball, Laurel, StadiumLights } from './BaseballArt'
-import { ActivityIcon } from './Calendar'
+import { ActivityIcon } from './ActivityCalendar'
+import { trainingDays } from './trainingDays'
 import { fromLocalDate, localDate, recentDays } from './dates'
 import { PlanDialog } from './PlanDialog'
 import { MonthlyProgress } from './MonthlyProgress'
@@ -130,6 +131,7 @@ export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge
   const today = fromLocalDate(date)
   const plan = data.plans.find(item => item.date === date)
   const rests = new Set(data.rests.map(item => item.date))
+  const todayPlans = [...(trainingDays(data, date).get(date)?.plans ?? [])]
   const week = weeklyStats(data, today)
   const goal = currentGoal(data.goals, 'weekly', date)?.days
   const daily = dailyStats(data, date, date)
@@ -148,21 +150,25 @@ export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge
           <Gauge data={data} date={date} dailyRate={daily.rate} pending={pendingGauge} />
           <div className="score-plan">
             <div><strong>今日の予定</strong>
-              <p>{plan ? <><ActivityIcon kind={plan.kind} />{plan.kind}</> : '予定区分なし'}
-                {rests.has(date) && <span className="score-rest">休養日を記録済み</span>}
-              </p>
+              {todayPlans.length === 0 && <p>予定なし</p>}
+              {todayPlans.map(kind => <p className="kind-line" key={kind}><ActivityIcon kind={kind} />{kind}</p>)}
+              {rests.has(date) && !todayPlans.includes('休養日') && <p className="score-rest">休養日を記録済み</p> }
             </div>
             <button onClick={event => { event.currentTarget.focus({ preventScroll: true }); setPlanDate(date) }} className="score-link">{plan ? '予定を編集' : '予定を入れる'}</button>
+            {(plan || skips.length > 0 || daily.entries.length > 0) && <button className="score-link" onClick={onPlan}>予定・見送り</button>}
           </div>
-          {(plan || skips.length > 0 || daily.entries.length > 0) && <button className="score-link" onClick={onPlan}>予定メニュー・見送りを見る</button>}
-          <button className="primary score-record" onClick={() => {
+          <button className="primary score-record" aria-controls="home-quick-records" onClick={() => {
             const panel = document.getElementById('home-quick-records')
             const disclosure = panel?.querySelector<HTMLDetailsElement>('.quick-today')
-            if (disclosure) disclosure.open = true
+            if (disclosure && !disclosure.open) {
+              disclosure.open = true
+              const firstGroup = disclosure.querySelector<HTMLDetailsElement>('details.quick-location')
+              if (firstGroup && !disclosure.querySelector('details.quick-location[open]')) firstGroup.open = true
+            }
             const focusTarget = disclosure?.querySelector('summary') ?? panel
             focusTarget?.focus({ preventScroll: true })
             panel?.scrollIntoView({ block: 'start' })
-          }}><Baseball size={30} />練習を記録する<ChevronRight size={19} aria-hidden="true" /></button>
+          }}><Baseball size={30} />今日の自主練を開く<ChevronRight size={19} aria-hidden="true" /></button>
 
         </div>
       </section>

@@ -1,12 +1,12 @@
-import { ClipboardList } from 'lucide-react'
+import { ChevronRight, ClipboardList, House, Layers, Sun } from 'lucide-react'
 import { ScreenTitle } from './ScreenTitle'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { LocalDate, MatchEntry, TrainingData, TrainingKind, TrainingRecord } from './model'
 import { errorMessage, type Commit } from './recordFeedback'
 export { errorMessage, type Commit } from './recordFeedback'
-import { fromLocalDate, localDate, monthGrid } from './dates'
-import { ActivityIcon } from './Calendar'
+import { fromLocalDate, localDate } from './dates'
+import { ActivityCalendar } from './ActivityCalendar'
 import { trainingDays } from './trainingDays'
 import { routineForDate, routineCompletionsForDate } from './routines'
 import { deleteRecord, InputError, saveRecord, trainingKinds } from './training'
@@ -231,35 +231,24 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
       </section>
       <section className="card">
         <h2 id="record-month-title">月間実績カレンダー</h2>
-        <div className="form-actions">
-          <button className="action" aria-label="前月" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button>
-          <strong>{month.getFullYear()}年{month.getMonth() + 1}月</strong>
-          <button className="action" aria-label="翌月" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button>
-        </div>
-        <div className="grid grid-cols-7 gap-1">
-          {['月','火','水','木','金','土','日'].map(day => <span className="text-center" key={day}>{day}</span>)}
-          {monthGrid(month).map(date => <button type="button" className="calendar-day" key={date}
-            aria-label={[date, ...(activity.get(date)?.actual ?? [])].join('、')}
-            aria-current={date === selectedDate ? 'date' : undefined} onClick={() => setSelectedDate(date)}>
-            {fromLocalDate(date).getDate()}
-            <span className="calendar-markers">{[...(activity.get(date)?.actual ?? [])].map(kind => <ActivityIcon key={kind} kind={kind} />)}</span>
-          </button>)}
-        </div>
+        <ActivityCalendar month={month} today={localDate(new Date())} selected={selectedDate} activity={activity}
+          onMonth={offset => setMonth(new Date(month.getFullYear(), month.getMonth() + offset, 1))} onDate={setSelectedDate} />
       </section>
       {matchEntries.length > 0 && <details className="card" open={matchListOpen || undefined}
         onToggle={event => setMatchListOpen(event.currentTarget.open)}>
         <summary>試合一覧 · {matchEntries.length}件</summary>
+        {editMatches && <p className="hint">試合詳細はこの端末のアプリ内に保存され、別端末には自動同期されません。機種変更やデータ消去に備えてJSONバックアップを保存してください。</p>}
         <ul className="entries">{matchEntries.map(entry => <li key={entry.id}>
-          <button className="action" onClick={() => {
+          <button type="button" className="action match-list-link" onClick={() => {
             setSelectedDate(entry.date)
+            setClosedGroups(current => ({ ...current, [entry.date + '試合']: false }))
             setMonth(fromLocalDate(entry.date))
             requestAnimationFrame(() => document.getElementById(actionPrefix + '-' + entry.id)?.scrollIntoView({ block: 'start' }))
-          }}>{entry.date} · {matchTitle(entry.id, entry.date, entry.match?.details?.opponent)}</button>
+          }}><span><strong>{entry.match?.details?.opponent?.trim() || '対戦相手未登録'}</strong><small>{entry.date}{(sameDayCounts.get(entry.date) ?? 0) > 1 && ' · 同日第' + matchNumbers.get(entry.id) + '試合'}</small></span><ChevronRight size={18} aria-hidden="true" /></button>
         </li>)}</ul>
       </details>}
       <section className="card">
         <h2>選択日の記録 · {selectedDate}</h2>
-        {editMatches && <p className="hint">試合詳細はこの端末のアプリ内に保存され、別端末には自動同期されません。機種変更やデータ消去に備えてJSONバックアップを保存してください。</p>}
         {!byDate.has(selectedDate) && !completionsForDay.length && <p className="hint">記録がありません。</p>}
         {(['試合', 'チーム練習', '自主練'] as const).map(kind => {
           const entries = (byDate.get(selectedDate) ?? []).filter(entry => (isMatchHistoryEntry(entry) ? '試合' : entry.record?.kind) === kind)
@@ -272,7 +261,7 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
           const rows = location ? entries.filter(({ record }) => (routineItems.find(item => item.menuId === record?.menuId)?.practiceLocation ?? menuLocations.get(record!.menuId) ?? 'shared') === location) : entries
           const checks = completions.filter(check => (routineItems.find(item => item.id === check.id)?.practiceLocation ?? 'shared') === location)
           if (!rows.length && !checks.length) return null
-          return <div key={label ?? kind}>{label && <h3>{label}</h3>}<ul className="entries">
+          return <div key={label ?? kind} className={location ? 'history-location' : undefined} data-location={location}>{label && <h3>{location === 'outdoor' ? <Sun size={16} aria-hidden="true" /> : location === 'indoor' ? <House size={16} aria-hidden="true" /> : <Layers size={16} aria-hidden="true" />}{label}</h3>}<ul className="entries">
           {checks.map(item => <li key={item.id}>{item.name} · 完了</li>)}
           {rows.map(entry => {
             const { id, record, match, date } = entry
@@ -287,13 +276,10 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
                   : 'この試合の記録と振り返りを削除しますか？'
             return <li key={id} className={isMatch ? 'match-history-entry' : undefined} id={actionPrefix + '-' + id}>
               {isMatch
-                ? <p className="entry-title"><time dateTime={date}>{date}</time> · {title}</p>
-                : <p className="hint"><time dateTime={date}>{date}</time> · {record?.kind} · {record?.category}</p>}
+                ? <p className="entry-title">{title}</p>
+                : null}
               {record && <p className={isMatch ? 'hint' : 'entry-title'}>{record.menuName} <span className="record-amount">{record.amount}{record.unit}</span></p>}
               {!record && match?.recordId && <p className="hint">関連する練習記録がありません</p>}
-              {record?.durationMinutes !== undefined && <p className="hint">所要時間 {record.durationMinutes}分</p>}
-              {record?.rating !== undefined && <p className="hint">自己評価 {record.rating} / 5</p>}
-              {record?.note && <p className="entry-note">{record.note}</p>}
               {match?.good && <p className="entry-note"><strong>良かったこと</strong> {match.good}</p>}
               {match?.improve && <p className="entry-note"><strong>改善したいこと</strong> {match.improve}</p>}
               {editMatches && isMatch && match && editing === null && deleting !== id && <button type="button"
@@ -319,7 +305,11 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
                   </div>
                 })}
               </div>}
-              {(!isMatch && deleting !== id) ? <details className="history-record"><summary>詳細を表示</summary><div className="form-actions"><button type="button" className="action" onClick={() => { setEditing(id); window.scrollTo(0, 0) }}>編集</button><button type="button" className="action" onClick={() => { setError(""); setDeleting(id) }}>削除</button></div></details> : deleting === id
+              {(!isMatch && deleting !== id) ? <details className="history-record"><summary>詳細を表示</summary>
+              {record?.durationMinutes !== undefined && <p className="hint">所要時間 {record.durationMinutes}分</p>}
+              {record?.rating !== undefined && <p className="hint">自己評価 {record.rating} / 5</p>}
+              {record?.note && <p className="entry-note">{record.note}</p>}
+<div className="form-actions"><button type="button" className="action" onClick={() => { setEditing(id); window.scrollTo(0, 0) }}>編集</button><button type="button" className="action" onClick={() => { setError(""); setDeleting(id) }}>削除</button></div></details> : deleting === id
                 ? <div className="confirmation" role="group" aria-label="削除の確認">
                     <p>{deleteMessage}</p>
                     <div className="form-actions">

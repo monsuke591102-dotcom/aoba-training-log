@@ -27,6 +27,7 @@ export function QuickRecords({ data, commit, date, today = date, kind, onDraft, 
   const [extra, setExtra] = useState<string[]>([])
   const [picked, setPicked] = useState<string[]>([])
   const [category, setCategory] = useState('')
+  const [location, setLocation] = useState<PracticeLocation>()
   const canRecord = date <= today && !data.rests.some(row => row.date === date) && !data.plans.some(row => row.date === date && row.kind === '休養日')
   const achievement = dailyStats(data, date, today)
   const { rate } = achievement
@@ -118,22 +119,22 @@ export function QuickRecords({ data, commit, date, today = date, kind, onDraft, 
       const value = drafts[menu.id]?.value ?? String(total)
       const draftAmount = value.trim() ? Number(value) : NaN
       const score = evaluation?.score
-      const rate = score === undefined || unplanned ? null : score === 1 ? 100 : Math.min(99, Math.round(score * 100))
+      const rate = score === undefined || target === null ? null : score === 1 ? 100 : Math.min(99, Math.round(score * 100))
       const previous = recent.find(record => record.menuId === menu.id && record.unit === menu.unit)
       const previousAmount = previous && quickMetrics(data, previous.date, menu).total
       const increment = menu.unit === '球' || menu.unit === '回' ? 10 : 5
       return <li className="quick-row" key={menu.id}>
         <div className="kind-line"><Equipment category={menu.category} /> <strong>{menu.name}</strong>{unplanned && <small>予定外</small>}</div>
-        <p className="hint">{date <= today && ((total > 0 ? '記録済み ' + quantity.format(total) + unit : '未記録') + ' / ')}
-          {target === null ? '目標未設定' : quantity.format(target) + unit}
+        <p className="hint">{date <= today && ((total > 0 ? (target === null ? '実施済み ' : '記録済み ') + quantity.format(total) + unit : '未記録'))}
+          {target !== null && (date <= today ? ' / ' : '目標 ') + quantity.format(target) + unit}
           {rate !== null && ' · ' + rate + '%'}{drafts[menu.id] && ' · 未保存'}</p>
         {rate !== null && <progress className="meter" max={100} value={Math.min(100, rate)} aria-label={menu.name + 'の達成率 ' + rate + '%'} />}
-        {!canRecord || historicalUnit || !menu.enabled || !enabled.some(row => row.id === menu.id) ? null : skipped ? <p className="hint">見送り中 · 予定から解除できます。</p> : <fieldset className="fields" disabled={busy}>
-          <label>{menu.name}の実施量（{menu.unit}）
-            <input type="text" inputMode={menu.unit === '分' ? 'decimal' : 'numeric'} value={value}
-              onChange={event => stage(menu, event.target.value)} />
+        {!canRecord || historicalUnit || !menu.enabled || !enabled.some(row => row.id === menu.id) ? null : skipped ? <p className="hint">見送り中 · 予定から解除できます。</p> : <fieldset className="quick-quantity" disabled={busy}>
+          <label className="quick-amount">
+            <input aria-label={menu.name + 'の実施量（' + menu.unit + '）'} type="text" inputMode={menu.unit === '分' ? 'decimal' : 'numeric'} value={value}
+              onChange={event => stage(menu, event.target.value)} /><span aria-hidden="true">{menu.unit}</span>
           </label>
-          <div className="form-actions">
+          <div className="quick-steps">
             {[-1, 1, increment].map(step => <button type="button" className="action" key={step}
               aria-label={menu.name + (step === 1 ? 'を増やす' : step === -1 ? 'を減らす' : 'を' + step + '増やす')}
               disabled={!Number.isFinite(draftAmount) || (step < 0 && draftAmount <= floor)}
@@ -145,7 +146,7 @@ export function QuickRecords({ data, commit, date, today = date, kind, onDraft, 
             {previousAmount !== undefined && <button type="button" className="action" disabled={previousAmount < floor}
               onClick={() => stage(menu, String(previousAmount))}>前回の数量</button>}
           </div>
-          {floor > 0 && <p className="hint">詳細入力の {quantity.format(floor)}{menu.unit} を含みます。詳細入力では同日に別の練習も記録できます。</p>}
+          {floor > 0 && <details className="quick-floor"><summary>詳細入力分を含む</summary><p className="hint">詳細入力の {quantity.format(floor)}{menu.unit} は記録画面で編集できます。</p></details>}
         </fieldset>}
         {showSkipActions && !unplanned && <PlanMenuStatus date={date} menuId={menu.id} name={menu.name} commit={commit} readOnly={date > today}
           skipped={data.skippedMenus.find(row => row.date === date && row.menuId === menu.id)} compact />}
@@ -157,14 +158,14 @@ export function QuickRecords({ data, commit, date, today = date, kind, onDraft, 
   function sections(planned: Menu[], checks: RoutineItem[], removals: RoutineItem[], options: RoutineItem[], others: Menu[]) {
     return <>
       {date === today && planned.length > 0 && rows(planned)}
-      {checks.length > 0 && <div className="day-section"><h3>完了チェック・計画内容</h3><ul className="entries">{checks.map(item => <li key={item.id}>
-        <strong>{itemLabel(item)}</strong><RoutineNote item={item} />
+      {checks.length > 0 && <ul className="quick-list">{checks.map(item => <li className="quick-row" key={item.id}>
+        <div className="quick-check-line"><strong>{itemLabel(item)}</strong>
         {item.mode === 'check'
           ? <label className="routine-check" hidden={date > today}><input type="checkbox" aria-label={itemLabel(item) + "の完了"} disabled={busy || !canRecord}
             checked={data.routineCompletions?.some(row => row.date === date && row.itemId === item.id) ?? false}
             onChange={event => complete(item, event.target.checked)} />完了</label>
-          : <p className="hint">計画の内容を表示</p>}
-      </li>)}</ul></div>}
+          : null}</div><RoutineNote item={item} />
+      </li>)}</ul>}
       {canRecord && removals.length > 0 && <div className="form-actions">
         {removals.map(item => <button key={item.id} type="button" className="action"
           disabled={busy} onClick={() => add(item, false)}>{itemLabel(item)}を{selectedDay}の計画から外す</button>)}
@@ -181,21 +182,33 @@ export function QuickRecords({ data, commit, date, today = date, kind, onDraft, 
     </>
   }
 
+  const available = choicesByMenu.filter(menu => !included(menu))
+  const place = location ?? locationGroups.find(group => available.some(menu => (menu.practiceLocation ?? 'shared') === group.id))?.id ?? 'outdoor'
+  const choices = available.filter(menu => (menu.practiceLocation ?? 'shared') === place &&
+    (!category || categoryIdForMenu(categorySettings, menu) === category))
+  const selectedMenus = available.filter(menu => picked.includes(menu.id))
+
   const content = <>
     {canRecord && (choicesByMenu.length > 0 || onSettings) && <details className="quick-help">
       <summary>＋ 予定外の練習を追加</summary>
-      <label>カテゴリー<select value={category} onChange={event => setCategory(event.target.value)}>
+      <div className="location-picker" role="group" aria-label="練習場所">
+        {locationGroups.map(({ id, Icon }) => <button type="button" className="action" key={id}
+          aria-pressed={place === id} onClick={() => setLocation(id)}><Icon size={16} aria-hidden="true" />
+          {{ outdoor: '屋外', indoor: '屋内', shared: '共通・未分類' }[id]}</button>)}
+      </div>
+      <label className="picker-category">カテゴリー<select value={category} onChange={event => setCategory(event.target.value)}>
         <option value="">すべて</option>
         {categorySettings.categories.filter(row => choicesByMenu.some(menu => categoryIdForMenu(categorySettings, menu) === row.id)).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
       </select></label>
-      {locationGroups.map(({ id, title }) => {
-        const choices = choicesByMenu.filter(menu => (menu.practiceLocation ?? 'shared') === id &&
-          (!category || categoryIdForMenu(categorySettings, menu) === category) && !included(menu))
-        return choices.length > 0 && <fieldset key={id}><legend>{title}</legend>{choices.map(menu =>
-          <label className="routine-check" key={menu.id}><input type="checkbox" checked={picked.includes(menu.id)}
-            onChange={event => { const checked = event.target.checked; setPicked(current => checked ? [...current, menu.id] : current.filter(id => id !== menu.id)) }} />{menu.name}</label>)}</fieldset>
-      })}
-      <button type="button" className="action" disabled={!picked.length} onClick={() => { setExtra(current => [...current, ...picked]); setPicked([]) }}>選んだメニューを追加</button>
+      {choices.length > 0 ? <fieldset><legend className="sr-only">追加するメニュー</legend>{choices.map(menu =>
+        <label className="routine-check picker-choice" key={menu.id}><input type="checkbox" checked={picked.includes(menu.id)}
+          onChange={event => { const checked = event.target.checked; setPicked(current => checked ? [...current, menu.id] : current.filter(id => id !== menu.id)) }} />{menu.name}</label>)}</fieldset>
+        : <p className="hint">この条件で追加できるメニューはありません。</p>}
+      <p className="hint" role="status">選択中 {selectedMenus.length}件</p>
+      <button type="button" className="action" disabled={!selectedMenus.length} onClick={() => {
+        setExtra(current => [...current, ...selectedMenus.map(menu => menu.id)])
+        setPicked([])
+      }}>選んだメニューを追加</button>
       {onSettings && <button type="button" className="action" onClick={onSettings}>メニュー登録を開く</button>}
     </details>}
     {!visible.length && !notesOnly.length && <p className="hint">予定された自主練メニューはありません。</p>}

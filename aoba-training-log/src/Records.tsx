@@ -1,4 +1,4 @@
-import { ChevronRight, ClipboardList, House, Layers, Sun } from 'lucide-react'
+import { ChevronDown, ChevronRight, ClipboardList, House, Layers, Sun } from 'lucide-react'
 import { ScreenTitle } from './ScreenTitle'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
@@ -6,7 +6,7 @@ import type { LocalDate, MatchEntry, TrainingData, TrainingKind, TrainingRecord 
 import { errorMessage, type Commit } from './recordFeedback'
 export { errorMessage, type Commit } from './recordFeedback'
 import { fromLocalDate, localDate } from './dates'
-import { ActivityCalendar } from './ActivityCalendar'
+import { ActivityCalendar, ActivityIcon } from './ActivityCalendar'
 import { trainingDays } from './trainingDays'
 import { routineForDate, routineCompletionsForDate } from './routines'
 import { deleteRecord, InputError, saveRecord, trainingKinds } from './training'
@@ -125,6 +125,12 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
   const editMatches = canEditMatches()
   const history = recordHistory(data)
   const [selectedDate, setSelectedDate] = useState(start?.date ?? history[0]?.date ?? localDate(new Date()))
+  const selectedDay = fromLocalDate(selectedDate)
+  const currentYear = new Date().getFullYear()
+  const selectedLabel = new Intl.DateTimeFormat('ja-JP', {
+    year: selectedDay.getFullYear() === currentYear ? undefined : 'numeric',
+    month: 'long', day: 'numeric', weekday: 'short',
+  }).format(selectedDay)
   const [month, setMonth] = useState(() => fromLocalDate(selectedDate))
   const [matchListOpen, setMatchListOpen] = useState(false)
   const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({})
@@ -234,9 +240,9 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
         <ActivityCalendar month={month} today={localDate(new Date())} selected={selectedDate} activity={activity}
           onMonth={offset => setMonth(new Date(month.getFullYear(), month.getMonth() + offset, 1))} onDate={setSelectedDate} />
       </section>
-      {matchEntries.length > 0 && <details className="card" open={matchListOpen || undefined}
+      {matchEntries.length > 0 && <details className="card record-disclosure" data-activity="試合" open={matchListOpen || undefined}
         onToggle={event => setMatchListOpen(event.currentTarget.open)}>
-        <summary>試合一覧 · {matchEntries.length}件</summary>
+        <summary><ActivityIcon kind="試合" /><span>試合一覧</span><small>{matchEntries.length}件</small><ChevronDown size={16} className="quick-chevron" aria-hidden="true" /></summary>
         {editMatches && <p className="hint">試合詳細はこの端末のアプリ内に保存され、別端末には自動同期されません。機種変更やデータ消去に備えてJSONバックアップを保存してください。</p>}
         <ul className="entries">{matchEntries.map(entry => <li key={entry.id}>
           <button type="button" className="action match-list-link" onClick={() => {
@@ -248,15 +254,15 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
         </li>)}</ul>
       </details>}
       <section className="card">
-        <h2>選択日の記録 · {selectedDate}</h2>
+        <h2>選択日の記録 · <time dateTime={selectedDate}>{selectedLabel}</time></h2>
         {!byDate.has(selectedDate) && !completionsForDay.length && <p className="hint">記録がありません。</p>}
         {(['試合', 'チーム練習', '自主練'] as const).map(kind => {
           const entries = (byDate.get(selectedDate) ?? []).filter(entry => (isMatchHistoryEntry(entry) ? '試合' : entry.record?.kind) === kind)
           const completions = kind === '自主練' ? completionsForDay : []
           if (!entries.length && !completions.length) return null
-          return <details className="history-day" key={selectedDate + kind} open={!closedGroups[selectedDate + kind]}
+          return <details className="history-day record-disclosure" data-activity={kind} key={selectedDate + kind} open={!closedGroups[selectedDate + kind]}
             onToggle={event => { const closed = !event.currentTarget.open; setClosedGroups(state => state[selectedDate + kind] === closed ? state : { ...state, [selectedDate + kind]: closed }) }}>
-          <summary>{kind} · {entries.length + completions.length}件</summary>
+          <summary><ActivityIcon kind={kind} /><span>{kind}</span><small>{entries.length + completions.length}件</small><ChevronDown size={16} className="quick-chevron" aria-hidden="true" /></summary>
           {(kind === '自主練' ? ([['outdoor', '屋外'], ['indoor', '屋内'], ['shared', '共通・未分類']] as const) : ([[undefined, undefined]] as const)).map(([location, label]) => {
           const rows = location ? entries.filter(({ record }) => (routineItems.find(item => item.menuId === record?.menuId)?.practiceLocation ?? menuLocations.get(record!.menuId) ?? 'shared') === location) : entries
           const checks = completions.filter(check => (routineItems.find(item => item.id === check.id)?.practiceLocation ?? 'shared') === location)

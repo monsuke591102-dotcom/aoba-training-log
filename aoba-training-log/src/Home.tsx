@@ -154,8 +154,8 @@ export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge
               {todayPlans.map(kind => <p className="kind-line" key={kind}><ActivityIcon kind={kind} />{kind}</p>)}
               {rests.has(date) && !todayPlans.includes('休養日') && <p className="score-rest">休養日を記録済み</p> }
             </div>
-            <button onClick={event => { event.currentTarget.focus({ preventScroll: true }); setPlanDate(date) }} className="score-link">{plan ? '予定を編集' : '予定を入れる'}</button>
-            {(plan || skips.length > 0 || daily.entries.length > 0) && <button className="score-link" onClick={onPlan}>予定・見送り</button>}
+            <button onClick={event => { event.currentTarget.focus({ preventScroll: true }); setPlanDate(date) }} className="action score-link">{plan ? '予定を編集' : '予定を入れる'}</button>
+            {(plan || skips.length > 0 || daily.entries.length > 0) && <button className="action score-link" onClick={onPlan}>予定・見送り</button>}
           </div>
           <button className="primary score-record" aria-controls="home-quick-records" onClick={() => {
             const panel = document.getElementById('home-quick-records')

@@ -69,6 +69,19 @@ test('単独のカーブとストレートは、端への収まり調整を含�
   expect(html).not.toContain('<circle data-pitch-order=')
 })
 
+test('拡大したマーカーと選択中の番号を外周内に収め、元の座標は保持する', () => {
+  const location = { zone: 'point', x: 0, y: 1 } as const
+  const type = initialPitchTypes[0]
+  const html = renderToStaticMarkup(<StrikeZone pitches={[{ id: 'edge', order: 10, type, location }]} />)
+  expect(html).toContain('data-pitch-order="10" style="left:6%;top:94%"')
+  expect(html).toMatch(/class="zone-marker-number"[^>]*>10<\/text>/)
+  const preview = renderToStaticMarkup(<StrikeZone pitches={[]} location={location}
+    pending={{ id: 'pending', order: 11, type, location }} onSelect={vi.fn()} />)
+  expect(preview).toContain('class="zone-selection" aria-hidden="true" style="left:6%;top:94%"')
+  expect(preview).toContain('<line x1="0" y1="100" x2="6" y2="94"')
+  expect(location).toEqual({ zone: 'point', x: 0, y: 1 })
+})
+
 test('明示ストライクとボールを色分けし、打球アウトは対応する最終投球だけを赤にする', () => {
   const location = { zone: 'point', x: .5, y: .5 } as const
   const results = ['calledStrike', 'swingingStrike', 'ball', 'foul', 'foulBunt', 'hitByPitch', 'inPlayNonHit'] as const

@@ -2,7 +2,7 @@ import type { KeyboardEvent, MouseEvent, PropsWithChildren } from 'react'
 import { pitcherPitchType, isHitPlateResult, type OpposingPitcher, type PitcherHand, type Pitch, type PitchLocation, type PlateAppearance } from './matchDetails'
 
 type FieldPoint = NonNullable<PlateAppearance['fieldPoint']>
-const clamp = (value: number) => Math.max(0, Math.min(1, value))
+const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min(max, value))
 export const normalizeFieldPoint = (x: number, y: number, width: number, height: number): FieldPoint => ({
   x: clamp(x / width), y: clamp(y / height),
 })
@@ -58,9 +58,13 @@ function markerTone(pitch: DiagramPitch, battedTone?: MarkerTone): MarkerTone {
 // Keep the badge on the recorded point when it fits. The fixed slots are
 // alternatives for collisions; leaders identify the actual saved positions.
 const markerColumns = 6
-const markerRows = 9
-const badgeInset = .050 // Half the badge width, with room for subpixel rounding.
-const badgeSpacing = .105
+const markerRows = 8
+const badgeInset = .06 // Half of the 11.52% badge width, rounded up.
+const badgeSpacing = .12
+
+function keepBadgeInside({ x, y }: FieldPoint): FieldPoint {
+  return { x: clamp(x, badgeInset, 1 - badgeInset), y: clamp(y, badgeInset, 1 - badgeInset) }
+}
 
 function pitchMarkers(pitches: DiagramPitch[]) {
   const slots = Array.from({ length: markerColumns * markerRows }, (_, index) => ({
@@ -73,8 +77,7 @@ function pitchMarkers(pitches: DiagramPitch[]) {
   const ordered = [...pitches].sort((a, b) => a.order - b.order)
   const markers = ordered.map(pitch => {
     const anchor = pitchPoint(pitch.location)
-    const keepInside = (value: number) => Math.max(badgeInset, Math.min(1 - badgeInset, value))
-    const preferred = { x: keepInside(anchor.x), y: keepInside(anchor.y) }
+    const preferred = keepBadgeInside(anchor)
     const label = fits(preferred) ? preferred : undefined
     if (label) placed.push(label)
     return { pitch, anchor, label, movedForOverlap: false }
@@ -171,6 +174,7 @@ export function StrikeZone({ location, pitches, pitchers, pending, pendingTone =
   editor?: boolean
 }) {
   const selected = location && pitchPoint(location)
+  const selectionBadge = selected && pending ? keepBadgeInside(selected) : selected
   const markers = pitchMarkers(pitches.filter(pitch => pitch.id !== pending?.id))
   const overflow = markers.filter(marker => !marker.label)
   const toneFor = resolveTone ?? pitchToneResolver({ pitches, ...plate })
@@ -214,13 +218,17 @@ export function StrikeZone({ location, pitches, pitchers, pending, pendingTone =
           <line x1={anchor.x * 100} y1={anchor.y * 100} x2={label.x * 100} y2={label.y * 100} />
           <circle data-pitch-order={pitch.order} cx={anchor.x * 100} cy={anchor.y * 100} r="1" />
         </g>)}
+        {selected && selectionBadge && (selected.x !== selectionBadge.x || selected.y !== selectionBadge.y) && <g>
+          <line x1={selected.x * 100} y1={selected.y * 100} x2={selectionBadge.x * 100} y2={selectionBadge.y * 100} />
+          <circle cx={selected.x * 100} cy={selected.y * 100} r="1" />
+        </g>}
       </svg>
       {markers.map(({ pitch, label }) => label && <span key={pitch.id} className="zone-marker"
         aria-hidden="true" data-pitch-order={pitch.order} style={{ left: label.x * 100 + '%', top: label.y * 100 + '%' }}>
         <PitchBadge pitch={pitch} tone={toneFor(pitch)} hand={handFor(pitch)} />
       </span>)}
-      {selected && <span className="zone-selection" aria-hidden="true"
-        style={{ left: selected.x * 100 + '%', top: selected.y * 100 + '%' }}>{pending && <PitchBadge pitch={pending} tone={pendingTone} hand={handFor(pending)} />}</span>}
+      {selectionBadge && <span className="zone-selection" aria-hidden="true"
+        style={{ left: selectionBadge.x * 100 + '%', top: selectionBadge.y * 100 + '%' }}>{pending && <PitchBadge pitch={pending} tone={pendingTone} hand={handFor(pending)} />}</span>}
   </>
   return <figure className={editor ? "batting-diagram pitch-input-diagram" : "batting-diagram"}>
     <figcaption>投球コース · 捕手視点</figcaption>

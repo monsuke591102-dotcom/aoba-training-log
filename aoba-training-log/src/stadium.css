@@ -270,7 +270,7 @@
 }
 .zone-marker-number[data-number-only] { fill: currentColor; stroke: none; }
 .zone-marker-overflow { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
-.zone-marker-overflow .zone-marker-badge { width: 1.75rem; height: 1.75rem; }
+.zone-marker-overflow .zone-marker-badge { width: 2.1rem; height: 2.1rem; }
 .batting-choices { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .batting-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .count-dot { display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; border-radius: 50%; color: #102137; font-weight: 800; }
@@ -679,9 +679,9 @@ div.strike-grid, div.ball-field { cursor: default; }
 }
 
 .strike-home-plate { display: block; width: calc(min(100%, var(--strike-grid-max)) * var(--strike-grid-scale) * .6); margin: .25rem auto 0; color: #9fb7d6; pointer-events: none; }
-.zone-marker { width: 9.6%; }
+.zone-marker { width: 11.52%; }
 .zone-marker-number { font-weight: 900; }
-.zone-selection:has(.zone-marker-badge) { width: 9.6%; height: auto; aspect-ratio: 1; border-style: dashed; }
+.zone-selection:has(.zone-marker-badge) { width: 11.52%; height: auto; aspect-ratio: 1; border-style: dashed; }
 .pitch-type-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
 .pitch-result-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .pitch-type-grid .action, .pitch-result-grid .action { min-height: 44px; min-width: 0; }

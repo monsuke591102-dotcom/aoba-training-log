@@ -98,7 +98,8 @@ export function saveRoutine(data: TrainingData, version: Omit<RoutineVersion, 'i
       const existing = linked ?? findRoutineMenu(candidate.menus, item)
       if (existing) item = { ...item, menuId: existing.id, recordUnit: unit }
       else {
-        const menu = { id: crypto.randomUUID(), name: label, unit, category: 'その他' as const, enabled: true }
+        const menu = { id: crypto.randomUUID(), name: label, unit, category: 'その他' as const, enabled: true,
+          practiceLocation: item.practiceLocation }
         candidate = saveMenu(candidate, menu, '', now, undefined, true)
         item = { ...item, menuId: menu.id, recordUnit: unit }
       }

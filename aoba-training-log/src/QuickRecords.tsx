@@ -1,18 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, House, Layers, Sun } from 'lucide-react'
 import { Equipment } from './BaseballArt'
-import type { LocalDate, Menu, RoutineItem, TrainingData, TrainingKind } from './model'
+import type { LocalDate, Menu, PracticeLocation, RoutineItem, TrainingData, TrainingKind } from './model'
 import { quickBaseline, quickMetrics, saveQuickBatch, type QuickDraft } from './quickRecord'
 import { errorMessage, type Commit } from './recordFeedback'
 import { dailyRoutine, plannedMenuIds, setRoutineAddition, setRoutineCompletion } from './routines'
 
 const quantity = new Intl.NumberFormat('ja-JP', { maximumSignificantDigits: 15 })
+const locationGroups = [
+  { id: 'outdoor', title: '屋外トレーニング', Icon: Sun },
+  { id: 'indoor', title: '屋内トレーニング', Icon: House },
+  { id: 'shared', title: '共通・未分類メニュー', Icon: Layers },
+] as const
 
 function RoutineNote({ item }: { item: RoutineItem }) {
   return <>{item.condition && <p className="hint">{item.condition}</p>}{item.note && <p className="hint">{item.note}</p>}</>
 }
 
-export function QuickRecords({ data, commit, date, today = date, kind, onDraft }: {
+export function QuickRecords({ data, commit, date, today = date, kind, onDraft, groupByLocation = false }: {
   data: TrainingData; commit: Commit; date: LocalDate; today?: LocalDate; kind: TrainingKind; onDraft?: (pending: boolean) => void
+  groupByLocation?: boolean
 }) {
   const [drafts, setDrafts] = useState<Record<string, QuickDraft>>({})
   const submitting = useRef(false)
@@ -62,6 +69,12 @@ export function QuickRecords({ data, commit, date, today = date, kind, onDraft }
     .sort((a, b) => b.uses.length - a.uses.length || b.uses[0].date.localeCompare(a.uses[0].date))
     .slice(0, 4).map(item => item.menu)
   const favoriteIds = new Set(favorites.map(menu => menu.id))
+  const remaining = other.filter(menu => !favoriteIds.has(menu.id))
+  const added = scheduled.filter(item => additions.has(item.id))
+  const menuLocations = new Map(data.menus.map(menu => [menu.id, menu.practiceLocation]))
+  function itemLocation(item: RoutineItem): PracticeLocation {
+    return item.practiceLocation ?? (item.menuId ? menuLocations.get(item.menuId) : undefined) ?? 'shared'
+  }
 
   function stage(menu: Menu, value: string) {
     onDraft?.(true)
@@ -126,33 +139,55 @@ export function QuickRecords({ data, commit, date, today = date, kind, onDraft }
     })}</ul>
   }
 
-  return <section className="club-panel quick-panel" id="home-quick-records" tabIndex={-1} aria-labelledby="home-quick-title">
-    <h2 id="home-quick-title">{date === today ? '今日のクイック記録' : date + ' のクイック記録'}</h2>
+  function sections(planned: Menu[], checks: RoutineItem[], removals: RoutineItem[], options: RoutineItem[], others: Menu[], frequent: Menu[]) {
+    return <>
+      {date === today && planned.length > 0 && rows(planned)}
+      {checks.length > 0 && <div className="day-section"><h3>完了チェック・計画内容</h3><ul className="entries">{checks.map(item => <li key={item.id}>
+        <strong>{itemLabel(item)}</strong><RoutineNote item={item} />
+        {item.mode === 'check'
+          ? <label className="routine-check"><input type="checkbox" aria-label={itemLabel(item) + "の完了"} disabled={busy || date > today}
+            checked={data.routineCompletions?.some(row => row.date === date && row.itemId === item.id) ?? false}
+            onChange={event => complete(item, event.target.checked)} />完了</label>
+          : <p className="hint">計画の内容を表示</p>}
+      </li>)}</ul></div>}
+      {removals.length > 0 && <div className="form-actions">
+        {removals.map(item => <button key={item.id} type="button" className="action"
+          disabled={busy} onClick={() => add(item, false)}>{itemLabel(item)}を{selectedDay}の計画から外す</button>)}
+      </div>}
+      {options.length > 0 && <details className="quick-help">
+        <summary>条件付き・任意のメニュー</summary>
+        <ul className="entries">{options.map(item => <li key={item.id}><strong>{itemLabel(item)}</strong><RoutineNote item={item} />
+          <button type="button" className="action edit-menu" disabled={busy} aria-label={itemLabel(item) + 'を' + selectedDay + 'に追加'}
+            onClick={() => add(item, true)}>{selectedDay}に追加</button>
+        </li>)}</ul>
+      </details>}
+      {date !== today && planned.length > 0 && rows(planned)}
+      {others.length > 0 && <details className="quick-help"><summary>その他のメニューを表示</summary>{rows(others)}</details>}
+      {frequent.length > 0 && <details className="quick-help"><summary>よく使う予定外メニュー</summary>{rows(frequent)}</details>}
+    </>
+  }
+
+  const content = <>
     <p className="hint">入力した数量は「一括保存」で記録します。個別の練習を追加する場合は詳細入力を使えます。</p>
     {!visible.length && !notesOnly.length && <p className="hint">対象メニューがありません。条件付きメニューやその他のメニューを確認できます。</p>}
-    {date === today && rows(visible)}
-    {notesOnly.length > 0 && <div className="day-section"><h3>完了チェック・計画内容</h3><ul className="entries">{notesOnly.map(item => <li key={item.id}>
-      <strong>{itemLabel(item)}</strong><RoutineNote item={item} />
-      {item.mode === 'check'
-        ? <label className="routine-check"><input type="checkbox" aria-label={itemLabel(item) + "の完了"} disabled={busy || date > today}
-          checked={data.routineCompletions?.some(row => row.date === date && row.itemId === item.id) ?? false}
-          onChange={event => complete(item, event.target.checked)} />完了</label>
-        : <p className="hint">計画の内容を表示</p>}
-    </li>)}</ul></div>}
-    {scheduled.some(item => additions.has(item.id)) && <div className="form-actions">
-      {scheduled.filter(item => additions.has(item.id)).map(item => <button key={item.id} type="button" className="action"
-        disabled={busy} onClick={() => add(item, false)}>{itemLabel(item)}を{selectedDay}の計画から外す</button>)}
-    </div>}
-    {conditional.length > 0 && <details className="quick-help">
-      <summary>条件付き・任意のメニュー</summary>
-      <ul className="entries">{conditional.map(item => <li key={item.id}><strong>{itemLabel(item)}</strong><RoutineNote item={item} />
-        <button type="button" className="action edit-menu" disabled={busy} aria-label={itemLabel(item) + 'を' + selectedDay + 'に追加'}
-          onClick={() => add(item, true)}>{selectedDay}に追加</button>
-      </li>)}</ul>
-    </details>}
-    {date !== today && rows(visible)}
-    {other.some(menu => !favoriteIds.has(menu.id)) && <details className="quick-help"><summary>その他のメニューを表示</summary>{rows(other.filter(menu => !favoriteIds.has(menu.id)))}</details>}
-    {favorites.length > 0 && <details className="quick-help"><summary>よく使う予定外メニュー</summary>{rows(favorites)}</details>}
+    {groupByLocation ? locationGroups.map(({ id, title, Icon }) => {
+      const planned = visible.filter(menu => {
+        const item = scheduled.find(item => item.menuId === menu.id)
+        return (item ? itemLocation(item) : menu.practiceLocation ?? 'shared') === id
+      })
+      const checks = notesOnly.filter(item => itemLocation(item) === id)
+      const removals = added.filter(item => itemLocation(item) === id)
+      const options = conditional.filter(item => itemLocation(item) === id)
+      const others = remaining.filter(menu => (menu.practiceLocation ?? 'shared') === id)
+      const frequent = favorites.filter(menu => (menu.practiceLocation ?? 'shared') === id)
+      if (!planned.length && !checks.length && !removals.length && !options.length && !others.length && !frequent.length) return null
+      const unsaved = [...planned, ...others, ...frequent].filter(menu => !!drafts[menu.id]).length
+      return <details className="quick-location" data-location={id} key={id}>
+        <summary><Icon size={19} aria-hidden="true" /><span>{title}</span>
+          {unsaved > 0 && <small>未保存 {unsaved}件</small>}<ChevronDown size={16} className="quick-chevron" aria-hidden="true" /></summary>
+        {sections(planned, checks, removals, options, others, frequent)}
+      </details>
+    }) : sections(visible, notesOnly, added, conditional, remaining, favorites)}
     <div className="form-actions">
       <button type="button" className="action filled" disabled={busy || !changed} onClick={() => void save()}>一括保存{changed ? '（' + changed + '件）' : ''}</button>
       {changed > 0 && <button type="button" className="action" disabled={busy} onClick={() => { setDrafts({}); onDraft?.(false); setError('') }}>入力を取り消す</button>}
@@ -161,6 +196,17 @@ export function QuickRecords({ data, commit, date, today = date, kind, onDraft }
       <p className="hint">目標は日次目標です。詳細入力分を減らす場合は練習履歴で編集してください。</p>
     </details>
     {error && <p className="error" role="alert">{error}</p>}
+  </>
+
+  return <section className="club-panel quick-panel" id="home-quick-records" tabIndex={-1} aria-labelledby="home-quick-title">
+    {groupByLocation ? <details className="quick-today">
+      <summary id="home-quick-title"><span>今日のクイック記録</span>
+        {changed > 0 && <small>未保存 {changed}件</small>}<ChevronDown size={18} className="quick-chevron" aria-hidden="true" /></summary>
+      {content}
+    </details> : <>
+      <h2 id="home-quick-title">{date === today ? '今日のクイック記録' : date + ' のクイック記録'}</h2>
+      {content}
+    </>}
   </section>
 }
 

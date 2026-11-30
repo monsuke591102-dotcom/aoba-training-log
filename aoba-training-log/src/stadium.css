@@ -550,6 +550,21 @@ div.strike-grid, div.ball-field { cursor: default; }
 .restore-counts th:first-child { text-align: left; }
 
 .quick-panel { padding-inline: 10px; container: quick-record / inline-size; }
+.quick-today > summary, .quick-location > summary {
+  display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; min-height: 44px;
+  padding: .45rem .6rem; cursor: pointer; list-style: none;
+}
+.quick-today > summary::-webkit-details-marker, .quick-location > summary::-webkit-details-marker { display: none; }
+.quick-today > summary { color: #f0f6ff; font-size: 1.1rem; font-weight: 800; }
+.quick-today > summary small, .quick-location > summary small { color: #ffda79; font-size: .85rem; }
+.quick-today .quick-chevron { margin-inline-start: auto; flex: none; }
+.quick-today[open] > summary .quick-chevron, .quick-location[open] > summary .quick-chevron { transform: rotate(180deg); }
+.quick-location { margin-block: .5rem; border: 1px solid #506a8d; border-radius: 8px; }
+.quick-location > summary { background: #213757; color: #dceaff; font-weight: 700; border-radius: 7px; }
+.quick-location[data-location="outdoor"] > summary { background: #303853; color: #ffe08c; }
+.quick-location[data-location="indoor"] > summary { background: #164356; color: #b8ecff; }
+.quick-location[open] { padding-bottom: .4rem; }
+.quick-location[open] > :not(summary) { margin-inline: .35rem; }
 .quick-date { font-size: .75rem; max-width: 100%; }
 .quick-date input { max-width: 100%; }
 .quick-help { margin-top: 5px; color: #c5d8ef; font-size: .875rem; }

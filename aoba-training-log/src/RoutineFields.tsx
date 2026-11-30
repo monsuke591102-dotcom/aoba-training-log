@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { MenuCategoryLabel } from './BaseballArt'
+import { PracticeLocationField } from './PracticeLocationField'
 import { units } from './initialData'
 import { defaultCategorySettings, groupedMenus, legacyCategory, type CategorySettings } from './menuCategories'
 import type { Menu, RoutineItem } from './model'
@@ -58,6 +59,8 @@ export function RoutineFields({ item, menus, change, settings = defaultCategoryS
       change({ ...item, menuId: undefined, recordUnit: value, target: undefined })
     }}><option value="">単位を選ぶ</option>{units.map(value => <option key={value}>{value}</option>)}</select></label>}
     <label>所属グループ<input value={item.group ?? ''} onChange={event => change({ ...item, group: event.target.value })} /></label>
+    <PracticeLocationField value={item.practiceLocation} inherited={selected?.practiceLocation}
+      onChange={practiceLocation => change({ ...item, practiceLocation })} />
     <label>実施区分<select value={item.schedule} onChange={event => change({ ...item, schedule: event.target.value as RoutineItem['schedule'] })}>
       <option value="weekdays">曜日別</option><option value="daily">毎日</option><option value="conditional">条件付き・任意</option>
     </select></label>

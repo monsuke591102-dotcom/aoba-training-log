@@ -191,7 +191,10 @@ export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge
           {(plan || skips.length > 0) && <button className="score-link" onClick={onPlan}>予定メニュー・見送りを見る</button>}
           <button className="primary score-record" onClick={() => {
             const panel = document.getElementById('home-quick-records')
-            panel?.focus({ preventScroll: true })
+            const disclosure = panel?.querySelector<HTMLDetailsElement>('.quick-today')
+            if (disclosure) disclosure.open = true
+            const focusTarget = disclosure?.querySelector('summary') ?? panel
+            focusTarget?.focus({ preventScroll: true })
             panel?.scrollIntoView({ block: 'start' })
           }}><Baseball size={30} />練習を記録する<ChevronRight size={19} aria-hidden="true" /></button>
           <div className="score-brief">
@@ -212,7 +215,7 @@ export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge
     <div role="status">
       {changed && <p className="hint">日付が変わりました。確定前のクイック入力は取り消され、今日のメニューに切り替わりました。</p>}
     </div>
-    <QuickRecords key={date} data={data} onDraft={onDraft} commit={commit} date={date} kind={plan && plan.kind !== '休養日' ? plan.kind : '自主練'} />
+    <QuickRecords key={date} data={data} onDraft={onDraft} commit={commit} date={date} groupByLocation kind={plan && plan.kind !== '休養日' ? plan.kind : '自主練'} />
 
     <section className="club-panel weekly-panel" aria-labelledby="weekly-title">
       <h2 id="weekly-title"><Flag size={19} aria-hidden="true" />週間目標</h2>

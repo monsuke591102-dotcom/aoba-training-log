@@ -7,6 +7,8 @@ export type Category = '打撃' | '守備' | '走塁' | '体づくり' | 'その
 export type Unit = '回' | '分' | '秒' | 'セット' | '球' | '本'
 export type TrainingKind = '自主練' | 'チーム練習' | '試合'
 export type DayKind = TrainingKind | '休養日'
+export const practiceLocations = ['outdoor', 'indoor', 'shared'] as const
+export type PracticeLocation = typeof practiceLocations[number]
 
 export interface Menu {
   id: string
@@ -14,6 +16,7 @@ export interface Menu {
   category: Category
   unit: Unit
   enabled: boolean
+  practiceLocation?: PracticeLocation
 }
 
 export interface DeletedMenu extends Menu {
@@ -96,6 +99,7 @@ export interface RoutineItem {
   note: string
   condition: string
   group?: string
+  practiceLocation?: PracticeLocation
   mode?: 'check' | 'quantity'
   recordUnit?: Unit
 }

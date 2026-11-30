@@ -2,7 +2,7 @@ import { fromLocalDate, isLocalDate } from './dates'
 import { categories, units } from './initialData'
 import { hasMatchDetails, isMatchDetails } from './matchDetails'
 import { isCategorySettings, readCategorySettings, writeCategorySettings, type CategorySettings } from './menuCategories'
-import { skipReasons, type TrainingData } from './model'
+import { practiceLocations, skipReasons, type TrainingData } from './model'
 import { isMonthlyGoal, readMonthlyGoals, replaceMonthlyGoals, type GoalStorage, type MonthlyGoal } from './monthlyGoals'
 import type { Change } from './storage'
 import { trainingKinds } from './training'
@@ -60,7 +60,8 @@ export function validateData(data: unknown): asserts data is TrainingData {
     throw new BackupError('データ本体のバージョンが一致しません。')
   }
   const validMenu = (row: Row) => nonempty(row.id) && nonempty(row.name) &&
-    oneOf(row.category, categories) && oneOf(row.unit, units) && typeof row.enabled === 'boolean'
+    oneOf(row.category, categories) && oneOf(row.unit, units) && typeof row.enabled === 'boolean' &&
+    (row.practiceLocation === undefined || oneOf(row.practiceLocation, practiceLocations))
   const menus = validateRows(data.menus, '練習メニュー', validMenu, row => row.id)
   const ids = new Set(menus.map(menu => menu.id))
   if (data.deletedMenus !== undefined) {
@@ -125,6 +126,7 @@ export function validateData(data: unknown): asserts data is TrainingData {
           new Set(item.weekdays).size !== item.weekdays.length ||
           (item.schedule === 'weekdays' ? item.weekdays.length === 0 : item.weekdays.length > 0)) return false
         if ((item.group !== undefined && !nonempty(item.group)) ||
+          (item.practiceLocation !== undefined && !oneOf(item.practiceLocation, practiceLocations)) ||
           (item.mode !== undefined && !oneOf(item.mode, ['check', 'quantity'])) ||
           (item.recordUnit !== undefined && !oneOf(item.recordUnit, units))) return false
         if (item.menuId !== undefined) {

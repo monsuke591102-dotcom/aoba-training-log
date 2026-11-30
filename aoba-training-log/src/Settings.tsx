@@ -2,6 +2,7 @@ import { ChevronDown, Target } from 'lucide-react'
 import { MenuCategoryLabel } from './BaseballArt'
 import { CategoryManagement } from './CategoryManagement'
 import { ScreenTitle } from './ScreenTitle'
+import { PracticeLocationField } from './PracticeLocationField'
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { localDate } from './dates'
@@ -60,6 +61,7 @@ function MenuEditor({ menu, data, commit, close, onSaved, settings, initialCateg
           {!initialCategory && <option value="">{unclassified.name}</option>}
           {settings.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
         </select></label>
+        <PracticeLocationField value={draft.practiceLocation} onChange={practiceLocation => setDraft({ ...draft, practiceLocation })} />
         <label>記録単位<select value={draft.unit} onChange={event => {
           const unit = event.target.value as Menu['unit']
           setDraft({ ...draft, unit })

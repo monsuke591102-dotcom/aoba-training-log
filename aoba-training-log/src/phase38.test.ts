@@ -36,19 +36,21 @@ test('全見送り・予定も記録もない日・休養日は集計対象な�
   expect(dailyStats(savePlan(record(setup(), 'swing', 10), { date, kind: '休養日' }), date).rate).toBeNull()
 })
 
-test('予定にない記録も対象になり、同日同単位の実績を合算する', () => {
+test('予定外は集計せず、予定メニューの同日同単位の実績を合算する', () => {
   let data = record(record(setup(false), 'swing', 4), 'swing', 8)
+  expect(dailyStats(data, date).rate).toBeNull()
+  data = savePlan(data, { date, kind: '自主練', menuIds: ['swing'] })
   expect(dailyStats(data, date)).toMatchObject({ rate: 100, entries: [{ id: 'swing', amount: 12, target: 10 }] })
   data = savePlan(data, { date, kind: '自主練', menuIds: ['tee'] })
-  expect(dailyStats(data, date).rate).toBe(50)
+  expect(dailyStats(data, date).rate).toBe(0)
 })
 
-test('未設定または単位不一致のみの実績は除外し、丸めで100%に達する場合も99%にする', () => {
+test('目標未設定や異なる単位の実績を区別し、丸めで100%に達する場合も99%にする', () => {
   const planned = record(setup(), 'swing', 10)
   const swing = planned.menus[0]
   let data = saveMenu(planned, { ...swing, unit: '分' }, '', now, '10')
-  data = savePlan(data, { date, kind: '自主練', menuIds: ['swing', 'grounder'] })
-  expect(dailyStats(data, date).rate).toBeNull()
+  data = savePlan(data, { date, kind: '自主練', menuIds: ['swing'] })
+  expect(dailyStats(data, date).rate).toBe(0)
   data = record(data, 'swing', 9.99)
   expect(dailyStats(data, date).rate).toBe(99)
 })
@@ -62,7 +64,7 @@ test('期間の入力は日次と同じ実績・除外条件を使い、未実�
   expect(days).toEqual([
     { date, entries: dailyStats(data, date, '2026-11-20').entries },
     { date: '2026-11-19', entries: [] },
-    { date: '2026-11-20', entries: [] },
+    { date: '2026-11-20', entries: [expect.objectContaining({ id: 'grounder', score: 0 })] },
   ])
   expect(days[0].entries).toMatchObject([{ id: 'swing', amount: 12, target: 10 }, { id: 'tee', amount: 0, target: 10 }])
   expect(goalEntriesInRange(data, '2026-11-20', date)).toEqual([])

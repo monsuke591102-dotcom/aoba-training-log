@@ -178,7 +178,7 @@ test('履歴は確定イベント、下書き、未記録と簡易集計を区�
     ], fielding: [{ id: 'f2', order: 1, status: 'complete', position: 'SS', playType: 'grounder' }] } },
   ]
   const [withOpponent, withoutOpponent] = renderToStaticMarkup(<Records data={data} commit={vi.fn()} />)
-    .split('<li class="match-history-entry">').slice(1)
+    .split('<li class="match-history-entry" ').slice(1)
   expect(withOpponent).toContain('対 青葉クラブ')
   expect(withOpponent).toContain('確定打席 1件 · 下書き 1件')
   expect(withOpponent).toContain('成績は簡易集計')

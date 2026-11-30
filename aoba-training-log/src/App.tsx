@@ -30,7 +30,7 @@ const PlanManagement = lazy(() => import('./PlanManagement'))
 const navigation = [
   { label: 'ホーム', icon: House },
   { label: '記録', icon: ClipboardList },
-  { label: 'カレンダー', icon: CalendarDays },
+  { label: '予定', icon: CalendarDays },
   { label: '成長', icon: ChartNoAxesColumnIncreasing },
   { label: '設定', icon: Settings2 },
 ] as const
@@ -94,8 +94,8 @@ function TrainingApp({ session, page, setPage }: { session: Session | null; page
       const after = change(before)
       const earlier = managementProgress(before, now)
       const latest = managementProgress(after, now)
-      const earned = new Set(earlier.badges.filter(badge => badge.earnedAt).map(badge => badge.id))
-      const badges = latest.badges.filter(badge => badge.earnedAt && !earned.has(badge.id)).map(badge => badge.label)
+      const earned = new Set(earlier.badges.filter(badge => badge.earned).map(badge => badge.id))
+      const badges = latest.badges.filter(badge => badge.earned && !earned.has(badge.id)).map(badge => badge.label)
       const level = latest.level > earlier.level ? latest.level : undefined
       if (level || badges.length) notice = { level, badges }
       gaugeChanged = dailyStats(before, date).rate !== dailyStats(after, date).rate
@@ -124,7 +124,7 @@ function TrainingApp({ session, page, setPage }: { session: Session | null; page
   function navigate(nextPage: Page) {
     if (page !== nextPage && !window.dispatchEvent(new Event('aoba-check-plate-draft', { cancelable: true }))) return
     if (page !== nextPage && quickDraftPending.current &&
-        !window.confirm('クイック記録の未保存の入力を破棄しますか？')) return
+        !window.confirm('自主練の未保存の入力を破棄しますか？')) return
     if (page !== nextPage) markQuickDraft(false)
     setPage(nextPage)
     window.scrollTo(0, 0)
@@ -164,9 +164,9 @@ function TrainingApp({ session, page, setPage }: { session: Session | null; page
           <p>{storage.sync.decision.kind === 'initial' ? '初回同期の確認が必要です。' : '同期するデータの選択が必要です。'}</p>
           <button className="action" onClick={() => navigate('クラウド')}>同期内容を確認</button>
         </section>}
-        {page === 'ホーム' && <Home data={data} onDraft={markQuickDraft}
+        {page === 'ホーム' && <Home data={data} onDraft={markQuickDraft} onSettings={() => navigate('設定')}
           commit={commit}
-          onPlan={() => { setCalendarDate(localDate(new Date())); navigate('カレンダー') }}
+          onPlan={() => { setCalendarDate(localDate(new Date())); navigate('予定') }}
           onReflection={() => reflect(localDate(new Date()), 'ホーム')}
           pendingGauge={pendingGauge}
           batting={homeBatting && { games: homeBatting, onOpen: () => navigate('ホーム打撃成績') }}
@@ -197,8 +197,8 @@ function TrainingApp({ session, page, setPage }: { session: Session | null; page
         {page === 'データ管理' && <DataManagement key={session ? 'account:' + session.user.id : 'guest'} back={() => navigate('設定')} restore={restore} read={storage.read}
           owner={session ? session.user.email ?? 'アカウント ' + session.user.id : 'ゲスト'} preserveLocalDetails={storage.separatesMatches}
           readGuestMatches={storage.readGuestMatches} copyGuestMatches={storage.copyGuestMatches} />}
-        {page === 'カレンダー' && <Calendar data={data} onDraft={markQuickDraft} commit={commit} initialDate={calendarDate} onRecord={record}
-          onReflection={date => reflect(date, 'カレンダー')} />}
+        {page === '予定' && <Calendar data={data} onDraft={markQuickDraft} onSettings={() => navigate('設定')} commit={commit} initialDate={calendarDate} onRecord={record}
+          onReflection={date => reflect(date, '予定')} />}
         {page === '振り返り' && <Reflections data={data} commit={commit} initialDate={reflectionDate} back={() => navigate(previous)} />}
         {page === '成長' && <Suspense fallback={<p role="status">グラフを読み込んでいます。</p>}><Growth data={data} /></Suspense>}
       </> : <section className="card">

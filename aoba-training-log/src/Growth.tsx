@@ -1,3 +1,4 @@
+import { periodAchievement } from './progress'
 import { ChartNoAxesColumnIncreasing } from 'lucide-react'
 import { ScreenTitle } from './ScreenTitle'
 import { useState } from 'react'
@@ -93,6 +94,7 @@ export default function Growth({ data }: { data: TrainingData }) {
         {recent.length ? <Chart data={categoryData} unit="件" /> : <p className="empty">この期間の練習記録はありません。</p>}
       </section>
     </>}
+    <section className="card"><h2>自主練の計画達成率</h2><p>週間 {periodAchievement(data, 'week', todayKey).rate ?? '—'} / 月間 {periodAchievement(data, 'month', todayKey).rate ?? '—'}（%・当日分は進行中）</p></section>
     <section className="card">
       <h2>週間目標の達成状況</h2>
       <p className="hint">{start} 〜 {todayKey} · 達成率（%）</p>

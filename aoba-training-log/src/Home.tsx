@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { CalendarDays, CalendarPlus, ChevronRight, Flag, NotebookPen } from 'lucide-react'
 import { Badges, type Badge } from './Badges'
-import { Baseball, Equipment, Laurel, StadiumLights } from './BaseballArt'
+import { Baseball, Laurel, StadiumLights } from './BaseballArt'
 import { ActivityIcon } from './Calendar'
 import { fromLocalDate, localDate, recentDays } from './dates'
 import { PlanDialog } from './PlanDialog'
@@ -9,9 +9,8 @@ import { MonthlyProgress } from './MonthlyProgress'
 import { QuickRecords } from './QuickRecords'
 import { HomeBattingSummary } from './BattingStatsView'
 import type { BattingGame } from './recordHistory'
-import { plannedMenuIds } from './routines'
 import type { Commit } from './recordFeedback'
-import type { Category, DayKind, LocalDate, TrainingData, Unit } from './model'
+import type { DayKind, LocalDate, TrainingData } from './model'
 import { dailyStats, managementProgress, periodAchievement } from './progress'
 import { currentGoal, weeklyStats } from './training'
 import { useLocalDay } from './useLocalDay'
@@ -19,8 +18,6 @@ import { useLocalDay } from './useLocalDay'
 const dateLabel = new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' })
 const weekday = new Intl.DateTimeFormat('ja-JP', { weekday: 'short' })
 const shortDate = new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric' })
-const quantity = new Intl.NumberFormat('ja-JP', { maximumSignificantDigits: 12 })
-const showQuantity = (amount: number, unit: string) => quantity.format(amount) + unit
 type Progress = ReturnType<typeof managementProgress>
 
 function Meter({ value, max, label, className = '' }: { value: number; max: number; label: string; className?: string }) {
@@ -77,7 +74,7 @@ function Gauge({ data, date, dailyRate, pending }: {
       <small>{period === 'day' ? (rate === null ? '集計対象なし' : rate === 100 ? '目標クリア' : range) : range}</small>
     </span>
     </button>
-    <span className="gauge-announcement" role="status">{summary}</span>
+    <span className="gauge-announcement" role="status">{summary}、当日分は進行中</span>
   </div>
 }
 
@@ -121,9 +118,9 @@ function Status({ progress }: { progress: Progress }) {
   </section>
 }
 
-type MenuRow = { name: string; unit: Unit; category: Category; target?: number; amount?: number; skipped?: boolean }
 
-export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge, batting, onDraft }: {
+export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge, batting, onDraft, onSettings }: {
+  onSettings?: () => void
   data: TrainingData; commit: Commit; onPlan: () => void; onReflection: () => void; onBadge: (id: Badge['id']) => void; pendingGauge: RefObject<boolean>
   onDraft?: (pending: boolean) => void
   batting?: { games: readonly BattingGame[]; onOpen: () => void }
@@ -131,48 +128,17 @@ export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge
   const [planDate, setPlanDate] = useState<LocalDate>()
   const { date, changed } = useLocalDay()
   const today = fromLocalDate(date)
-  const records = data.records.filter(record => record.date === date)
   const plan = data.plans.find(item => item.date === date)
-  const plannedMenus = [...plannedMenuIds(data, date, date)]
   const rests = new Set(data.rests.map(item => item.date))
   const week = weeklyStats(data, today)
   const goal = currentGoal(data.goals, 'weekly', date)?.days
   const daily = dailyStats(data, date, date)
   const skips = data.skippedMenus.filter(item => item.date === date)
-  const skippedIds = new Set(skips.map(item => item.menuId))
-  const recordedIds = new Set(records.map(record => record.menuId))
-  const completedCount = [...recordedIds].filter(id => !skippedIds.has(id)).length
-  const pendingCount = plannedMenus.filter(id => !recordedIds.has(id) && !skippedIds.has(id)).length
   const progress = managementProgress(data, today)
-  const menus = new Map(data.menus.map(menu => [menu.id, menu]))
-  const rows = new Map<string, MenuRow>()
-  const rowKey = (id: string, unit: Unit) => id + ':' + unit
-  for (const entry of daily.entries) {
-    const menu = menus.get(entry.id)
-    if (menu?.enabled) rows.set(rowKey(entry.id, entry.unit), { ...entry, category: menu.category })
-  }
-  const recorded = new Map<string, MenuRow>()
-  for (const record of records) {
-    if (!menus.get(record.menuId)?.enabled) continue
-    const key = rowKey(record.menuId, record.unit)
-    const previous = recorded.get(key)
-    recorded.set(key, {
-      name: record.menuName, category: record.category, unit: record.unit, amount: (previous?.amount ?? 0) + record.amount,
-      skipped: skippedIds.has(record.menuId),
-    })
-  }
-  for (const [key, item] of recorded) if (!rows.has(key)) rows.set(key, item)
-  for (const id of plannedMenus) {
-    const menu = menus.get(id)
-    if (menu && !rows.has(rowKey(id, menu.unit))) rows.set(rowKey(id, menu.unit), { ...menu, skipped: skippedIds.has(id) })
-  }
-  const planNames = plannedMenus.flatMap(id => menus.get(id)?.name ?? [])
-
   return <>
     <div className="arena">
       <StadiumLights />
       <Status progress={progress} />
-      <MonthlyProgress data={data} today={date} />
       <section className={'scoreboard' + (daily.rate === 100 ? ' achieved' : '')}>
         <header className="scoreboard-heading">
           <h1>今日のトレーニング</h1>
@@ -182,13 +148,13 @@ export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge
           <Gauge data={data} date={date} dailyRate={daily.rate} pending={pendingGauge} />
           <div className="score-plan">
             <div><strong>今日の予定</strong>
-              <p>{plan ? <><ActivityIcon kind={plan.kind} />{plan.kind}{planNames.length > 0 && ' · ' + planNames.join('、')}</> : '予定区分なし'}
+              <p>{plan ? <><ActivityIcon kind={plan.kind} />{plan.kind}</> : '予定区分なし'}
                 {rests.has(date) && <span className="score-rest">休養日を記録済み</span>}
               </p>
             </div>
             <button onClick={event => { event.currentTarget.focus({ preventScroll: true }); setPlanDate(date) }} className="score-link">{plan ? '予定を編集' : '予定を入れる'}</button>
           </div>
-          {(plan || skips.length > 0) && <button className="score-link" onClick={onPlan}>予定メニュー・見送りを見る</button>}
+          {(plan || skips.length > 0 || daily.entries.length > 0) && <button className="score-link" onClick={onPlan}>予定メニュー・見送りを見る</button>}
           <button className="primary score-record" onClick={() => {
             const panel = document.getElementById('home-quick-records')
             const disclosure = panel?.querySelector<HTMLDetailsElement>('.quick-today')
@@ -197,25 +163,17 @@ export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge
             focusTarget?.focus({ preventScroll: true })
             panel?.scrollIntoView({ block: 'start' })
           }}><Baseball size={30} />練習を記録する<ChevronRight size={19} aria-hidden="true" /></button>
-          <div className="score-brief">
-            <p className="score-count">
-              <span>実施 <strong>{completedCount}</strong></span>
-              <span>未実施 <strong>{pendingCount}</strong></span>
-              <span>見送り <strong>{skips.length}</strong></span>
-            </p>
-            {rows.size > 0 ? <ul className="score-summary">{[...rows].slice(0, 3).map(([key, item]) =>
-              <li key={key}><Equipment category={item.category} /><span>{item.name}</span>
-                <strong>{item.skipped ? '見送り' : item.amount === undefined ? '—' : showQuantity(item.amount, item.unit)}{item.target !== undefined && <small> / {showQuantity(item.target, item.unit)}</small>}</strong></li>
-            )}</ul> : <p className="score-summary-empty">今日の実績は<br />ここに表示されます。</p>}
-          </div>
+
         </div>
       </section>
     </div>
 
     <div role="status">
-      {changed && <p className="hint">日付が変わりました。確定前のクイック入力は取り消され、今日のメニューに切り替わりました。</p>}
+      {changed && <p className="hint">日付が変わりました。未保存の自主練入力は取り消され、今日のメニューに切り替わりました。</p>}
     </div>
-    <QuickRecords key={date} data={data} onDraft={onDraft} commit={commit} date={date} groupByLocation kind={plan && plan.kind !== '休養日' ? plan.kind : '自主練'} />
+    <QuickRecords key={date} data={data} onDraft={onDraft} commit={commit} date={date} groupByLocation kind="自主練" onSettings={onSettings} />
+
+    <MonthlyProgress data={data} today={date} />
 
     <section className="club-panel weekly-panel" aria-labelledby="weekly-title">
       <h2 id="weekly-title"><Flag size={19} aria-hidden="true" />週間目標</h2>

@@ -1,9 +1,10 @@
+import { localDate } from './dates'
 import type { LocalDate, Menu, TrainingData, TrainingKind, Unit } from './model'
 import { planTarget } from './routines'
 import { currentGoal, deleteRecord, InputError, saveRecord } from './training'
 
 export function quickMetrics(data: TrainingData, date: LocalDate, menu: Menu) {
-  const matching = data.records.filter(record => record.date === date && record.menuId === menu.id && record.unit === menu.unit)
+  const matching = data.records.filter(record => record.kind === '自主練' && record.date === date && record.menuId === menu.id && record.unit === menu.unit)
   const editable = matching.find(record => record.entrySource === 'quick' &&
     !record.note && record.rating === undefined && record.durationMinutes === undefined)
   const floor = matching.reduce((sum, record) => record === editable ? sum : sum + record.amount, 0)
@@ -32,13 +33,14 @@ function parseAmount(input: string, unit: Unit) {
 }
 
 export function saveQuickRecord(
-  data: TrainingData, date: LocalDate, menuId: string, unit: Unit, kind: TrainingKind,
+  data: TrainingData, date: LocalDate, menuId: string, unit: Unit, _kind: TrainingKind,
   change: QuickChange, now = new Date(),
 ): TrainingData {
+  if (date > localDate(now)) throw new InputError('未来日の実績は記録できません。')
   const menu = data.menus.find(item => item.id === menuId && item.enabled && item.unit === unit)
   if (!menu) throw new InputError('メニュー設定が変わりました。表示を確認してください。')
   const { editable, floor, total, skipped } = quickMetrics(data, date, menu)
-  if (skipped) throw new InputError('このメニューは見送り中です。カレンダーから見送りを解除してください。')
+  if (skipped) throw new InputError('このメニューは見送り中です。予定から見送りを解除してください。')
   if ('total' in change && total !== change.expected) {
     throw new InputError('実績が変わりました。入力を開き直して、最新の値を確認してください。')
   }
@@ -52,7 +54,7 @@ export function saveQuickRecord(
   const amount = normalizeDecimal(next - floor)
   if (amount === 0) return editable ? deleteRecord(data, editable.id) : data
   const saved = saveRecord(data, {
-    date, menuId, kind: editable?.kind ?? kind, amount: String(amount), duration: '', note: '', rating: '',
+    date, menuId, kind: '自主練', amount: String(amount), duration: '', note: '', rating: '',
   }, editable?.id, now)
   const record = saved.records[saved.records.length - 1]
   return { ...saved, records: [...saved.records.slice(0, -1), { ...record, entrySource: 'quick' }] }
@@ -73,7 +75,7 @@ export function movedOutsidePress(startX: number, startY: number, x: number, y: 
 export type QuickDraft = { menuId: string; unit: Unit; value: string; baseline: string }
 
 export function quickBaseline(data: TrainingData, date: LocalDate, menu: Menu) {
-  return JSON.stringify(data.records.filter(row => row.date === date && row.menuId === menu.id && row.unit === menu.unit))
+  return JSON.stringify(data.records.filter(row => row.kind === '自主練' && row.date === date && row.menuId === menu.id && row.unit === menu.unit))
 }
 
 export function saveQuickBatch(data: TrainingData, date: LocalDate, kind: TrainingKind, drafts: QuickDraft[]) {

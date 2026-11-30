@@ -1,33 +1,41 @@
 import { hasReflection } from './activities'
 import { fromLocalDate, localDate, monthDates, shiftDate } from './dates'
 import type { LocalDate, TrainingData } from './model'
-import { plannedMenuIds, routineItemForMenu } from './routines'
+import { dailyRoutine, plannedMenuIds } from './routines'
 import { currentGoal, weekDates } from './training'
 
 function dailyGoalEntries(data: TrainingData, date: LocalDate, today: LocalDate) {
-  const plan = data.plans.find(item => item.date === date)
-  if (plan?.kind === '休養日' || data.rests.some(item => item.date === date)) return []
-  const planned = plannedMenuIds(data, date, today)
-  const skipped = new Set(data.skippedMenus.filter(item => item.date === date).map(item => item.menuId))
-  const records = data.records.filter(record => record.date === date)
-  const recorded = new Set(records.map(record => record.menuId))
-  return [...data.menus, ...(data.deletedMenus ?? [])].flatMap(menu => {
-    if (skipped.has(menu.id) || (!planned.has(menu.id) && !recorded.has(menu.id))) return []
-    const rule = routineItemForMenu(data, date, menu.id)
-    const goal = rule ? rule.target : currentGoal(data.goals, 'daily-menu', date, menu.id)
-    if (!goal?.amount || (!rule && date >= today && goal.unit !== menu.unit)) return []
-    const matching = records.filter(record => record.menuId === menu.id && record.unit === goal.unit)
-    if (matching.length === 0 && recorded.has(menu.id)) return []
-    const amount = matching.reduce((sum, record) => sum + record.amount, 0)
-    return [{ id: menu.id, name: menu.name, unit: goal.unit, target: goal.amount, amount }]
+  if (date > today || data.rests.some(row => row.date === date) ||
+    data.plans.some(row => row.date === date && row.kind === '休養日')) return []
+  const items = dailyRoutine(data, date, today).selected
+  const ids = plannedMenuIds(data, date, today)
+  const skipped = new Set(data.skippedMenus.filter(row => row.date === date).map(row => row.menuId))
+  const records = data.records.filter(row => row.date === date && row.kind === '自主練')
+  const entries = [...data.menus, ...(data.deletedMenus ?? [])].flatMap(menu => {
+    if (!ids.has(menu.id) || skipped.has(menu.id)) return []
+    const item = items.find(row => row.menuId === menu.id)
+    const goal = item ? item.target : currentGoal(data.goals, 'daily-menu', date, menu.id)
+    if (item?.recordUnit && goal && item.recordUnit !== goal.unit) return []
+    const unit = goal?.unit ?? item?.recordUnit ?? menu.unit
+    const matching = records.filter(row => row.menuId === menu.id && row.unit === unit)
+    const amount = matching.reduce((sum, row) => sum + row.amount, 0)
+    const target = goal?.amount ?? 1
+    return [{ id: menu.id, name: menu.name, unit, amount, target,
+      hasTarget: Boolean(goal?.amount), score: goal?.amount ? Math.min(amount / target, 1) : Number(matching.length > 0) }]
   })
+  for (const item of items) {
+    if (item.mode !== 'check') continue
+    const amount = Number(data.routineCompletions?.some(row => row.date === date && row.itemId === item.id) ?? false)
+    entries.push({ id: item.id, name: item.name, unit: '回', amount, target: 1, hasTarget: false, score: amount })
+  }
+  const order = new Map([...ids].map((id, index) => [id, index]))
+  return entries.sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size))
 }
 
-function achievementRate(entries: readonly { amount: number; target: number }[]) {
+function achievementRate(entries: readonly { score: number }[]) {
   if (!entries.length) return null
-  const average = entries.reduce((sum, entry) => sum + Math.min(entry.amount / entry.target, 1), 0) / entries.length
-  const complete = entries.every(entry => entry.amount >= entry.target)
-  return complete ? 100 : Math.min(99, Math.round(average * 100))
+  const average = entries.reduce((sum, entry) => sum + entry.score, 0) / entries.length
+  return entries.every(entry => entry.score === 1) ? 100 : Math.min(99, Math.round(average * 100))
 }
 
 export function dailyStats(data: TrainingData, date: LocalDate, today = localDate(new Date())) {
@@ -75,26 +83,27 @@ const badgeDefinitions = [
 
 export function managementProgress(data: TrainingData, today: Date) {
   const todayKey = localDate(today)
-  const days = new Map<LocalDate, string>()
+  const days = new Map<LocalDate, string | undefined>()
   const weeks = new Map<LocalDate, { end: LocalDate; dates: LocalDate[] }>()
   for (const record of data.records) {
     if (record.date > todayKey) continue
     const first = days.get(record.date)
     if (first === undefined || record.createdAt < first) days.set(record.date, record.createdAt)
   }
+  for (const row of data.routineCompletions ?? []) if (row.date <= todayKey && !days.has(row.date)) days.set(row.date, undefined)
   for (const date of [...days.keys()].sort()) {
     const [start, end] = weekDates(fromLocalDate(date))
     const week = weeks.get(start) ?? { end, dates: [] }
     week.dates.push(date)
     weeks.set(start, week)
   }
-  const achievements: string[] = []
+  const achievements: (string | undefined)[] = []
   for (const week of weeks.values()) {
     const cutoff = week.end < todayKey ? week.end : todayKey
     const goal = currentGoal(data.goals, 'weekly', cutoff)
     if (goal?.days && week.dates.length >= goal.days) {
-      const qualifying = week.dates.map(date => days.get(date)!).sort().slice(0, goal.days)
-      achievements.push([goal.changedAt, ...qualifying].sort().at(-1)!)
+      const qualifying = week.dates.map(date => days.get(date))
+      achievements.push(qualifying.some(value => value === undefined) ? undefined : [goal.changedAt, ...qualifying.sort().slice(0, goal.days)].sort().at(-1))
     }
   }
   const entries = data.reflections.filter(item => item.date <= todayKey && hasReflection(item))
@@ -104,11 +113,13 @@ export function managementProgress(data: TrainingData, today: Date) {
   const points = days.size * 10 + daily.size * 5 + new Set(weekly.map(item => item.date)).size * 20
     + achievements.length * 30 + new Set(rests.map(item => item.date)).size * 5
   const recordDates = [...days.values()].sort()
+  const hasUnknownRecordTime = recordDates.includes(undefined)
   const earned = [
-    recordDates[0], recordDates[9], recordDates[29], achievements.sort()[0],
+    hasUnknownRecordTime ? undefined : recordDates[0], hasUnknownRecordTime ? undefined : recordDates[9],
+    hasUnknownRecordTime ? undefined : recordDates[29], achievements.includes(undefined) ? undefined : achievements.sort()[0],
     weekly.map(item => item.createdAt ?? item.updatedAt).sort()[0], rests.map(item => item.createdAt).sort()[0],
   ]
-  const badges = badgeDefinitions.map((badge, index) => ({ ...badge, earnedAt: earned[index] }))
+  const badges = badgeDefinitions.map((badge, index) => ({ ...badge, earned: [days.size >= 1, days.size >= 10, days.size >= 30, achievements.length > 0, weekly.length > 0, rests.length > 0][index], earnedAt: earned[index] }))
   return { points, ...levelProgress(points), badges }
 }
 

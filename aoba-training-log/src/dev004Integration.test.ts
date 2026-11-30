@@ -30,11 +30,13 @@ const data: TrainingData = { ...initialData(), matches: [{ ...match, details: le
   { ...match, id: 'game-b', details: legacy }] }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2027, 0, 1, 12))
   vi.stubGlobal('__LOCAL_MATCH_RECORDS__', true)
   vi.stubGlobal('__MATCH_TEST_BUILD__', null)
   vi.stubGlobal('window', { location: { hostname: 'localhost' } })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 function withPitch(source: TrainingData) {
   return saveMatchDetailRow(source, target, 'plateAppearances', { ...legacy.plateAppearances[0], pitches: [
@@ -94,10 +96,10 @@ test('分類・計画・達成率・予定・試合詳細と月別目標を同�
   const calendar = (training: TrainingData) => renderToStaticMarkup(createElement(Calendar, { data: training, commit: vi.fn(),
     onRecord: vi.fn(), onReflection: vi.fn(), initialDate: newDay }))
   const html = calendar(reopened)
-  expect(html).toContain('練習計画のメニュー')
-  expect(html).toContain('<li>素振り</li>')
+  expect(html).toContain('今日の自主練')
+  expect(html).toContain('素振りの実施量')
   expect(html).toContain('ティーバッティングの見送りを編集')
-  expect(html).toContain('素振りの記録を編集')
+  expect(html).toContain('記録済み 21回')
   const explicit = savePlan(reopened, { date: newDay, kind: '自主練', menuIds: [swing.id] })
   const skipped = saveSkippedMenu(explicit, newDay, swing.id, '予定変更', '', true, now)
   const withoutExplicit = calendar(deletePlan(skipped, newDay))

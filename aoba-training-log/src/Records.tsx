@@ -5,7 +5,10 @@ import type { FormEvent } from 'react'
 import type { LocalDate, MatchEntry, TrainingData, TrainingKind, TrainingRecord } from './model'
 import { errorMessage, type Commit } from './recordFeedback'
 export { errorMessage, type Commit } from './recordFeedback'
-import { localDate } from './dates'
+import { fromLocalDate, localDate, monthGrid } from './dates'
+import { ActivityIcon } from './Calendar'
+import { trainingDays } from './trainingDays'
+import { routineForDate, routineCompletionsForDate } from './routines'
 import { deleteRecord, InputError, saveRecord, trainingKinds } from './training'
 import { canEditMatches, deleteMatch, saveMatch, type MatchDraft } from './matches'
 import { BattingEditor } from './BattingEditor'
@@ -121,6 +124,14 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
   const [busy, setBusy] = useState(false)
   const editMatches = canEditMatches()
   const history = recordHistory(data)
+  const [selectedDate, setSelectedDate] = useState(start?.date ?? history[0]?.date ?? localDate(new Date()))
+  const [month, setMonth] = useState(() => fromLocalDate(selectedDate))
+  const [matchListOpen, setMatchListOpen] = useState(false)
+  const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({})
+  const activity = trainingDays(data)
+  const completionsForDay = routineCompletionsForDate(data, selectedDate)
+  const routineItems = routineForDate(data, selectedDate)?.items ?? []
+  const menuLocations = new Map([...data.menus, ...(data.deletedMenus ?? [])].map(menu => [menu.id, menu.practiceLocation]))
   const byDate = new Map<LocalDate, typeof history>()
   for (const entry of history) {
     const group = byDate.get(entry.date)
@@ -216,23 +227,54 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
       <section className="card">
         {editing === null || (editing !== '' && !selection)
           ? <button className="primary" onClick={() => setEditing('')}>詳細を入力</button>
-          : <RecordForm key={editing} data={data} date={start?.date} kind={start?.kind} record={selection?.record} match={selection?.match} commit={commit} onClose={() => setEditing(null)} />}
+          : <RecordForm key={editing} data={data} date={selectedDate} kind={start?.kind} record={selection?.record} match={selection?.match} commit={commit} onClose={() => setEditing(null)} />}
       </section>
       <section className="card">
-        <h2>練習履歴</h2>
+        <h2 id="record-month-title">月間実績カレンダー</h2>
+        <div className="form-actions">
+          <button className="action" aria-label="前月" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}>‹</button>
+          <strong>{month.getFullYear()}年{month.getMonth() + 1}月</strong>
+          <button className="action" aria-label="翌月" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))}>›</button>
+        </div>
+        <div className="grid grid-cols-7 gap-1">
+          {['月','火','水','木','金','土','日'].map(day => <span className="text-center" key={day}>{day}</span>)}
+          {monthGrid(month).map(date => <button type="button" className="calendar-day" key={date}
+            aria-label={[date, ...(activity.get(date)?.actual ?? [])].join('、')}
+            aria-current={date === selectedDate ? 'date' : undefined} onClick={() => setSelectedDate(date)}>
+            {fromLocalDate(date).getDate()}
+            <span className="calendar-markers">{[...(activity.get(date)?.actual ?? [])].map(kind => <ActivityIcon key={kind} kind={kind} />)}</span>
+          </button>)}
+        </div>
+      </section>
+      {matchEntries.length > 0 && <details className="card" open={matchListOpen || undefined}
+        onToggle={event => setMatchListOpen(event.currentTarget.open)}>
+        <summary>試合一覧 · {matchEntries.length}件</summary>
+        <ul className="entries">{matchEntries.map(entry => <li key={entry.id}>
+          <button className="action" onClick={() => {
+            setSelectedDate(entry.date)
+            setMonth(fromLocalDate(entry.date))
+            requestAnimationFrame(() => document.getElementById(actionPrefix + '-' + entry.id)?.scrollIntoView({ block: 'start' }))
+          }}>{entry.date} · {matchTitle(entry.id, entry.date, entry.match?.details?.opponent)}</button>
+        </li>)}</ul>
+      </details>}
+      <section className="card">
+        <h2>選択日の記録 · {selectedDate}</h2>
         {editMatches && <p className="hint">試合詳細はこの端末のアプリ内に保存され、別端末には自動同期されません。機種変更やデータ消去に備えてJSONバックアップを保存してください。</p>}
-        {editMatches && editing === null && matchEntries.length > 0 && <div className="form-actions match-total-actions">
-          {disciplines.map(([kind, label]) => {
-            const buttonId = `${actionPrefix}-total-${kind}`
-            return <button key={kind} id={buttonId} type="button" className="action"
-              onClick={() => openMatchView({ id: 'total', kind, mode: 'stats' }, buttonId)}>通算{label}成績</button>
-          })}
-        </div>}
-        {history.length === 0 && <p className="hint">まだ記録がありません。</p>}
-        {[...byDate].map(([day, entries], index) => <details className="history-day" key={day} open={index === 0 || undefined}>
-          <summary><time dateTime={day}>{day}</time> · {entries.length}件</summary>
-          <ul className="entries">
-          {entries.map(entry => {
+        {!byDate.has(selectedDate) && !completionsForDay.length && <p className="hint">記録がありません。</p>}
+        {(['試合', 'チーム練習', '自主練'] as const).map(kind => {
+          const entries = (byDate.get(selectedDate) ?? []).filter(entry => (isMatchHistoryEntry(entry) ? '試合' : entry.record?.kind) === kind)
+          const completions = kind === '自主練' ? completionsForDay : []
+          if (!entries.length && !completions.length) return null
+          return <details className="history-day" key={selectedDate + kind} open={!closedGroups[selectedDate + kind]}
+            onToggle={event => { const closed = !event.currentTarget.open; setClosedGroups(state => state[selectedDate + kind] === closed ? state : { ...state, [selectedDate + kind]: closed }) }}>
+          <summary>{kind} · {entries.length + completions.length}件</summary>
+          {(kind === '自主練' ? ([['outdoor', '屋外'], ['indoor', '屋内'], ['shared', '共通・未分類']] as const) : ([[undefined, undefined]] as const)).map(([location, label]) => {
+          const rows = location ? entries.filter(({ record }) => (routineItems.find(item => item.menuId === record?.menuId)?.practiceLocation ?? menuLocations.get(record!.menuId) ?? 'shared') === location) : entries
+          const checks = completions.filter(check => (routineItems.find(item => item.id === check.id)?.practiceLocation ?? 'shared') === location)
+          if (!rows.length && !checks.length) return null
+          return <div key={label ?? kind}>{label && <h3>{label}</h3>}<ul className="entries">
+          {checks.map(item => <li key={item.id}>{item.name} · 完了</li>)}
+          {rows.map(entry => {
             const { id, record, match, date } = entry
             const isMatch = isMatchHistoryEntry(entry)
             const title = matchTitle(id, date, match?.details?.opponent)
@@ -243,7 +285,7 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
               : record && editMatches ? 'この試合と、関連する練習記録を削除しますか？'
                 : record ? 'この試合の練習記録を削除しますか？'
                   : 'この試合の記録と振り返りを削除しますか？'
-            return <li key={id} className={isMatch ? 'match-history-entry' : undefined}>
+            return <li key={id} className={isMatch ? 'match-history-entry' : undefined} id={actionPrefix + '-' + id}>
               {isMatch
                 ? <p className="entry-title"><time dateTime={date}>{date}</time> · {title}</p>
                 : <p className="hint"><time dateTime={date}>{date}</time> · {record?.kind} · {record?.category}</p>}
@@ -293,9 +335,17 @@ export function Records({ data, commit, start }: { data: TrainingData; commit: C
                   </div>}
             </li>
           })}
-          </ul>
-        </details>)}
+          </ul></div>})}
+        </details>})}
       </section>
+        {editMatches && editing === null && matchEntries.length > 0 && <div className="form-actions match-total-actions">
+          {disciplines.map(([kind, label]) => {
+            const buttonId = `${actionPrefix}-total-${kind}`
+            return <button key={kind} id={buttonId} type="button" className="action"
+              onClick={() => openMatchView({ id: 'total', kind, mode: 'stats' }, buttonId)}>通算{label}成績</button>
+          })}
+        </div>}
+
     </>
   )
 }

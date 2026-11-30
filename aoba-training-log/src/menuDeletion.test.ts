@@ -43,7 +43,7 @@ test('完全削除は登録と当日以降の予定参照だけを取り除き�
     expect(deleted[key]).toBe(data[key])
   }
   expect(dailyStats(deleted, past, today)).toEqual(dailyStats(data, past, today))
-  expect(dailyStats(deleted, today, today).rate).toBeNull()
+  expect(dailyStats(deleted, today, today).rate).toBe(0)
   expect(plannedMenuIds(deleted, future, today)).toEqual(new Set(['tee']))
   expect(dailyRoutine(deleted, future, today).selected.map(item => item.id)).toEqual(['independent'])
   expect(() => setMenuEnabled(deleted, swing.id, true)).toThrow('見つかりません')

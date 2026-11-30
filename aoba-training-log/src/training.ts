@@ -41,8 +41,8 @@ export function currentGoal<K extends Goal['kind']>(goals: Goal[], kind: K, date
   )
 }
 
-export function trainingDaysInRange(data: Pick<TrainingData, 'records'>, start: LocalDate, end: LocalDate) {
-  return new Set(data.records.filter(record => record.date >= start && record.date <= end).map(record => record.date)).size
+export function trainingDaysInRange(data: Pick<TrainingData, 'records' | 'routineCompletions'>, start: LocalDate, end: LocalDate) {
+  return new Set([...data.records, ...(data.routineCompletions ?? [])].filter(record => record.date >= start && record.date <= end).map(record => record.date)).size
 }
 
 export function weeklyStats(data: TrainingData, today: Date) {

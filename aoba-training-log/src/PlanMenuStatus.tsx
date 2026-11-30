@@ -2,10 +2,10 @@ import { useState, type FormEvent } from 'react'
 import { CircleMinus } from 'lucide-react'
 import { clearSkippedMenu, saveSkippedMenu, SkipConfirmationRequired } from './activities'
 import { skipReasons, type LocalDate, type SkippedMenu } from './model'
-import { errorMessage, type Commit } from './Records'
+import { errorMessage, type Commit } from './recordFeedback'
 
-export function PlanMenuStatus({ date, menuId, name, skipped, commit }: {
-  date: LocalDate; menuId: string; name: string; skipped?: SkippedMenu; commit: Commit
+export function PlanMenuStatus({ date, menuId, name, skipped, commit, compact = false, readOnly = false }: {
+  date: LocalDate; menuId: string; name: string; skipped?: SkippedMenu; commit: Commit; compact?: boolean; readOnly?: boolean
 }) {
   const [editing, setEditing] = useState(false)
   const [reason, setReason] = useState<SkippedMenu['reason'] | ''>('')
@@ -53,16 +53,17 @@ export function PlanMenuStatus({ date, menuId, name, skipped, commit }: {
     }
   }
 
-  return <li className="plan-menu-status">
+  const Container = compact ? 'div' : 'li'
+  return <Container className="plan-menu-status">
     <div className="plan-menu-line">
-      <strong>{name}</strong>
+      {!compact && <strong>{name}</strong>}
       {skipped && <span className="skip-tag"><CircleMinus size={14} aria-hidden="true" />見送り</span>}
     </div>
     {skipped && <>
       <p className="hint">{skipped.reason}</p>
       {skipped.note && <p className="entry-note">{skipped.note}</p>}
     </>}
-    {editing ? <form className="editor" onSubmit={submit} noValidate>
+    {readOnly ? null : editing ? <form className="editor" onSubmit={submit} noValidate>
       <fieldset className="fields" disabled={busy}>
         <label>見送りの理由<select required value={reason} onChange={event => setReason(event.target.value as typeof reason)}>
           <option value="">理由を選ぶ</option>
@@ -80,5 +81,5 @@ export function PlanMenuStatus({ date, menuId, name, skipped, commit }: {
       {skipped && <button className="action" disabled={busy} onClick={clear} aria-label={name + 'の見送りを解除'}>見送りを解除</button>}
     </div>}
     {error && <p className="error" role="alert">{error}</p>}
-  </li>
+  </Container>
 }

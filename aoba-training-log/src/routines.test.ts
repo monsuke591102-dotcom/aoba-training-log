@@ -63,7 +63,7 @@ test('今日の曜日・毎日・日別予定を表示し、任意メニュー�
   expect([...plannedMenuIds(data, '2026-11-17')]).toEqual(['stretch'])
   data = savePlan(data, { date: wednesday, kind: 'チーム練習', menuIds: ['tee'] })
   data = setRoutineAddition(data, wednesday, 'optional', true)
-  expect([...plannedMenuIds(data, wednesday)]).toEqual(['tee', 'stretch', 'swing', 'grounder'])
+  expect([...plannedMenuIds(data, wednesday)]).toEqual(['stretch', 'swing', 'grounder'])
   expect(dailyRoutine(data, '2026-11-19').additions.size).toBe(0)
   expect(plannedMenuIds(setRoutineAddition(data, wednesday, 'optional', false), wednesday).has('grounder')).toBe(false)
 })
@@ -71,7 +71,7 @@ test('今日の曜日・毎日・日別予定を表示し、任意メニュー�
 test('翌月コピーと月途中の変更で過去の記録・目標・達成率・ポイントを保つ', () => {
   let data = saveRoutine(initialData(), { id: 'v1', startsOn: monday, items }, now)
   data = saveQuickRecord(data, monday, 'swing', '回', '自主練', { delta: 10 }, now)
-  expect(dailyStats(data, monday).rate).toBe(50)
+  expect(dailyStats(data, monday).rate).toBe(25)
   const newer = { id: 'v2', startsOn: nextMonth(now), items: items.map(item => item.target ? { ...item, target: { ...item.target, amount: 10 } } : item) }
   const later = saveRoutine(data, newer, now)
   expect(routineForDate(later, monday)?.id).toBe('v1')
@@ -148,11 +148,11 @@ test('非表示は当日と未来の候補から外れ、実績と過去集計�
   expect(hidden.routineVersions).toBe(data.routineVersions)
   expect(dailyStats(hidden, monday, today)).toEqual(dailyStats(data, monday, today))
   expect(dailyStats(data, wednesday, today).rate).toBe(0)
-  expect(dailyStats(hidden, wednesday, today).rate).toBeNull()
+  expect(dailyStats(hidden, wednesday, today).rate).toBe(0)
   expect(plannedMenuIds(hidden, '2026-11-19', today).has('swing')).toBe(false)
   expect(dailyRoutine(hidden, today, today).optional).toEqual([])
   const recordedToday = saveQuickRecord(data, today, 'swing', '回', '自主練', { delta: 10 }, new Date(2026, 10, 18, 12))
-  expect(dailyStats(setMenuEnabled(recordedToday, 'swing', false), today, today).rate).toBe(50)
+  expect(dailyStats(setMenuEnabled(recordedToday, 'swing', false), today, today).rate).toBe(0)
   expect(setMenuEnabled(setMenuEnabled(hidden, 'swing', true), 'grounder', true)).toEqual(data)
 })
 
@@ -276,18 +276,18 @@ test('記録メニューIDの欠落・単位の不一致を拒否し、明示的
 })
 
 
-test('完了チェックは実績数量やポイントに置き換えず、バックアップに含める', () => {
+test('完了チェックは実績数量に置き換えずポイントに反映し、バックアップに含める', () => {
   const data = saveRoutine(initialData(), { id: 'check-plan', startsOn: monday, items: [{
     id: 'check', name: '膝コロ5回', group: '筋トレ', mode: 'check', schedule: 'daily', weekdays: [], note: '', condition: '',
   }] }, now)
   const checked = setRoutineCompletion(data, monday, 'check', true)
   expect(checked.records).toEqual([])
-  expect(managementProgress(checked, now)).toEqual(managementProgress(data, now))
+  expect(managementProgress(checked, now).points).toBe(managementProgress(data, now).points + 10)
   expect(decodeBackup(encodeBackup(checked, now)).data.routineCompletions).toEqual([{ date: monday, itemId: 'check' }])
   expect(setRoutineCompletion(checked, monday, 'check', false).routineCompletions).toEqual([])
 })
 
-test('遡及チェックは対象日の計画・任意追加・休養日を尊重し、集計を変えない', () => {
+test('遡及チェックは対象日の計画・任意追加・休養日を尊重し、実績日に加える', () => {
   const check: RoutineItem = { id: 'check', name: 'ストレッチ', mode: 'check',
     schedule: 'daily', weekdays: [], note: '', condition: '' }
   const optional = { ...check, id: 'optional', schedule: 'conditional' as const }
@@ -298,7 +298,7 @@ test('遡及チェックは対象日の計画・任意追加・休養日を尊�
   const checked = setRoutineCompletion(setRoutineCompletion(later, monday, 'check', true), monday, 'optional', true)
   expect(setRoutineCompletion(checked, monday, 'check', true)).toBe(checked)
   expect(checked.records).toBe(baseline.records)
-  expect(managementProgress(checked, now)).toEqual(managementProgress(baseline, now))
+  expect(managementProgress(checked, now).points).toBe(managementProgress(baseline, now).points + 10)
   const restored = decodeBackup(encodeBackup(checked, now)).data
   expect(setRoutineCompletion(restored, monday, 'check', false).routineCompletions).toEqual([
     { date: wednesday, itemId: 'check' }, { date: monday, itemId: 'optional' },

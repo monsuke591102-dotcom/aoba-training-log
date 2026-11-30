@@ -6,7 +6,7 @@ import { Check, ChevronLeft, ChevronRight, Dumbbell, Flag, Moon, Users } from 'l
 import { deletePlan, savePlan, setRest } from './activities'
 import { fromLocalDate, localDate, monthGrid } from './dates'
 import type { DayKind, LocalDate, Plan, TrainingData, TrainingKind } from './model'
-import { errorMessage, type Commit } from './Records'
+import { errorMessage, type Commit } from './recordFeedback'
 import { trainingDays } from './trainingDays'
 import { QuickRecords } from './QuickRecords'
 import { trainingKinds } from './training'
@@ -89,9 +89,10 @@ function PlanEditor({ data, date, existing, commit, close }: {
   )
 }
 
-export function Calendar({ data, commit, onRecord, onReflection, initialDate, onDraft }: {
+export function Calendar({ data, commit, onRecord, onReflection, initialDate, onDraft, onSettings }: {
   data: TrainingData
   commit: Commit
+  onSettings?: () => void
   initialDate: LocalDate
   onRecord: (date: LocalDate, kind?: TrainingKind, id?: string) => void
   onReflection: (date: LocalDate) => void
@@ -114,17 +115,13 @@ export function Calendar({ data, commit, onRecord, onReflection, initialDate, on
   const plannedIds = plan && plan.kind !== '休養日' ? plan.menuIds.filter(visibleMenu) : []
   const visibleSkips = skips.filter(item => visibleMenu(item.menuId))
   const routineIds = plan?.kind === '休養日' || rest ? [] : [...plannedMenuIds(data, selected, today)]
-    .filter(id => !plannedIds.includes(id))
+  const separatePlanIds = [...new Set([...plannedIds, ...visibleSkips.map(skip => skip.menuId)])].filter(id => !routineIds.includes(id))
   const menus = [...data.menus, ...(data.deletedMenus ?? [])]
-  const routineMenus = routineIds.flatMap(id => {
-    const menu = menus.find(item => item.id === id)
-    return menu && !visibleSkips.some(skip => skip.menuId === id) ? [menu] : []
-  })
   const skippedDates = new Set(data.skippedMenus.map(item => item.date))
-  const activity = trainingDays(data)
+  const activity = trainingDays(data, localDate(month))
 
   function choose(date: LocalDate) {
-    if (date !== selected && draftPending.current && !window.confirm('クイック記録の未保存の入力を破棄しますか？')) return
+    if (date !== selected && draftPending.current && !window.confirm('自主練の未保存の入力を破棄しますか？')) return
     if (date !== selected) { draftPending.current = false; onDraft?.(false) }
     select(date)
     setMonth(fromLocalDate(date))
@@ -146,7 +143,7 @@ export function Calendar({ data, commit, onRecord, onReflection, initialDate, on
 
   return (
     <>
-      <ScreenTitle title="練習カレンダー" icon={CalendarDays} />
+      <ScreenTitle title="練習・試合予定" icon={CalendarDays} />
       <section className="card">
         <div className="month-toolbar">
           <button className="action" aria-label="前の月" disabled={busy} onClick={() => choose(localDate(new Date(month.getFullYear(), month.getMonth() - 1, 1)))}><ChevronLeft size={20} /></button>
@@ -184,18 +181,14 @@ export function Calendar({ data, commit, onRecord, onReflection, initialDate, on
               {plan && <button className="action" disabled={busy} onClick={() => change(data => deletePlan(data, selected))}>予定を削除</button>}
             </div>}
         </div>
-        {routineMenus.length > 0 && <div className="day-section">
-          <h3>練習計画のメニュー</h3>
-          <ul className="compact-list">{routineMenus.map(menu => <li key={menu.id}>{menu.name}</li>)}</ul>
-        </div>}
-        {(plannedIds.length > 0 || visibleSkips.length > 0) && <div className="day-section">
+        {(separatePlanIds.length > 0) && <div className="day-section">
           <h3>予定メニュー・見送り</h3>
           <ul>
-            {[...new Set([...plannedIds, ...visibleSkips.map(skip => skip.menuId)])].map(menuId => {
+            {separatePlanIds.map(menuId => {
               const skip = skips.find(item => item.menuId === menuId)
               const name = skip?.menuName ?? menus.find(menu => menu.id === menuId)?.name
               return name && <PlanMenuStatus key={selected + ':' + menuId} date={selected} menuId={menuId}
-                name={name} skipped={skip} commit={commit} />
+                name={name} skipped={skip} commit={commit} readOnly={selected > today} />
             })}
           </ul>
         </div>}
@@ -203,11 +196,11 @@ export function Calendar({ data, commit, onRecord, onReflection, initialDate, on
           <h3>実績</h3>
           {rest && <p className="kind-line"><ActivityIcon kind="休養日" />休養日を記録済み</p>}
           {!rest && records.length === 0 && additionalMatches.length === 0 && completions.length === 0 && <p className="hint">まだ記録がありません。</p>}
-          {completions.length > 0 && <div>
+          {(rest || plan?.kind === '休養日') && completions.length > 0 && <div>
             <h4>完了チェック済み</h4>
             <ul className="compact-list">{completions.map(item => <li key={item.id}>{item.name}</li>)}</ul>
           </div>}
-          <ul className="entries">{records.map(record => <li key={record.id}>
+          <ul className="entries">{records.filter(record => rest || plan?.kind === '休養日' || record.kind !== '自主練' || !data.menus.some(menu => menu.id === record.menuId && menu.enabled && menu.unit === record.unit)).map(record => <li key={record.id}>
             <p className="kind-line hint"><ActivityIcon kind={record.kind} />{record.kind}</p>
             <p className="entry-title">{record.menuName} <span className="record-amount">{record.amount}{record.unit}</span></p>
             {skips.some(skip => skip.menuId === record.menuId) && <p className="hint">見送り中 · 日次達成率の集計対象外</p>}
@@ -223,7 +216,7 @@ export function Calendar({ data, commit, onRecord, onReflection, initialDate, on
             <button className="action" onClick={() => onReflection(selected)}>振り返りを書く</button>
           </div>}
         </div>
-        {selected <= today && !rest && plan?.kind !== "休養日" && <QuickRecords key={selected} data={data} commit={commit} date={selected} today={today} onDraft={value => { draftPending.current = value; onDraft?.(value) }} kind={plan?.kind ?? "自主練"} />}
+        {!rest && plan?.kind !== "休養日" && <QuickRecords key={selected} data={data} commit={commit} date={selected} today={today} onDraft={value => { draftPending.current = value; onDraft?.(value) }} kind="自主練" groupByLocation onSettings={onSettings} showSkipActions />}
         {error && <p className="error" role="alert">{error}</p>}
       </section>
     </>

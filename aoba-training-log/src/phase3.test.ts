@@ -106,17 +106,17 @@ test('月間カレンダーは月曜始まりで隣接月・閏日を含む', ()
 test('日次目標は各目標100%上限の平均を使い、週間目標・別単位・予定を混同しない', () => {
   const date = draft.date as LocalDate
   let data = saveMenu(initialData(), initialData().menus[0], '100', now)
-  expect(dailyStats(data, date).rate).toBeNull()
+  expect(dailyStats(data, date, date).rate).toBeNull()
   data = saveRecord(data, draft, undefined, now)
   const edited = { ...data.menus[0], unit: '分' as const }
   data = saveMenu(data, edited, '', now, '10')
   data = saveMenu(data, data.menus[1], '', now, '10')
   data = saveRecord(data, { ...draft, amount: '20' }, undefined, now)
   data = savePlan(data, { date, kind: '自主練', menuIds: ['swing', 'tee'] })
-  expect(dailyStats(data, date)).toMatchObject({ rate: 50, entries: [{ unit: '分', amount: 20 }, { unit: '球', amount: 0 }] })
+  expect(dailyStats(data, date, date)).toMatchObject({ rate: 50, entries: [{ unit: '分', amount: 20 }, { unit: '球', amount: 0 }] })
   data = savePlan(data, { date, kind: '自主練', menuIds: ['swing'] })
-  expect(dailyStats(data, date).rate).toBe(100)
-  expect(dailyStats(setRest(data, date, true, now), date).rate).toBeNull()
+  expect(dailyStats(data, date, date).rate).toBe(100)
+  expect(dailyStats(setRest(data, date, true, now), date, date).rate).toBeNull()
 })
 
 test('IndexedDB v1のデータをv3に移行して実績、メニュー、目標履歴を保持する', async () => {

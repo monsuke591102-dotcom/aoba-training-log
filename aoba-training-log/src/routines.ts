@@ -137,7 +137,7 @@ export function setRoutineAddition(data: TrainingData, date: LocalDate, itemId: 
 
 export function plannedMenuIds(data: TrainingData, date: LocalDate, today = localDate(new Date())) {
   const plan = data.plans.find(item => item.date === date)
-  const explicit = plan && plan.kind !== '休養日' ? plan.menuIds : []
+  const explicit = plan?.kind === '自主練' ? plan.menuIds : []
   return new Set([
     ...explicit.filter(id => !isMenuDeleted(data, date, id) && (date < today || !isMenuHidden(data.menus, id))),
     ...dailyRoutine(data, date, today).selected.flatMap(item => item.menuId ? [item.menuId] : []),

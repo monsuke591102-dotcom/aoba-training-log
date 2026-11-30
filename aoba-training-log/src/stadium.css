@@ -755,8 +755,7 @@ div.strike-grid, div.ball-field { cursor: default; }
 .calendar-day[aria-current="date"] .calendar-number { text-decoration: underline; text-underline-offset: .18em; }
 .calendar-key { line-height: 1.45; }
 .arena .scoreboard-body { grid-template-columns: minmax(120px, 43%) minmax(0, 1fr); column-gap: 10px; }
-.scoreboard-body > .score-plan { grid-column: 2; grid-row: 1; align-self: center; display: grid; gap: 3px; }
-.scoreboard-body > .score-plan .score-link { min-height: 44px; justify-self: start; text-align: left; }
+.scoreboard-body > .score-plan { grid-column: 2; grid-row: 1; align-self: center; display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 5px; }
 .arena .gauge { width: 100%; align-self: center; }
 .arena .gauge-text > .gauge-period { max-width: none; white-space: nowrap; font-size: clamp(.67rem, 3vw, .875rem); }
 .quick-quantity { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
@@ -789,7 +788,7 @@ div.strike-grid, div.ball-field { cursor: default; }
 .score-plan .kind-line { margin-top: 4px; gap: 5px; }
 .score-plan .activity-icon { width: 18px; height: 18px; margin: 0; flex: none; }
 .scoreboard-body > .score-plan .score-link {
-  width: 100%; min-height: 44px; padding: 4px 6px; text-align: center;
+  width: 100%; min-height: 44px; padding: 4px 6px; display: grid; place-items: center; text-align: center;
   font-size: .875rem; line-height: 1.2; text-decoration: none;
 }
 .record-disclosure + .record-disclosure { margin-top: 7px; }

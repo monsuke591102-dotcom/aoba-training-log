@@ -97,3 +97,16 @@ export function assignMenuCategory(settings: CategorySettings, menu: Menu, categ
   if (legacyCategory(categoryId) !== menu.category) assignments.push({ menuId: menu.id, categoryId })
   return { ...settings, assignments }
 }
+
+export function planGroupKey(name: string) {
+  return name.normalize('NFKC').trim()
+}
+
+export function planGroupChoices(settings: CategorySettings, groups: readonly string[]) {
+  const names = new Map<string, string>()
+  for (const name of [...settings.categories.map(row => row.name), ...groups]) {
+    const key = planGroupKey(name)
+    if (key && !names.has(key)) names.set(key, name.trim())
+  }
+  return [...names.values()]
+}

@@ -3,15 +3,16 @@ import { Check, ChevronDown } from 'lucide-react'
 import { MenuCategoryLabel } from './BaseballArt'
 import { PracticeLocationField } from './PracticeLocationField'
 import { units } from './initialData'
-import { categoryIdForMenu, defaultCategorySettings, groupedMenus, legacyCategory, type CategorySettings } from './menuCategories'
+import { categoryIdForMenu, defaultCategorySettings, groupedMenus, legacyCategory, planGroupKey, type CategorySettings } from './menuCategories'
 import type { Menu, RoutineItem } from './model'
 import { changeRoutineMode, selectRoutineMenu, weekdays, type RoutineDraftItem } from './routines'
 
 const menuLabel = (menu: Menu) => `${menu.name}（${menu.unit}）${menu.enabled ? '' : ' · 非表示'}`
 
-export function RoutineFields({ item, menus, change, settings = defaultCategorySettings(), editUnit = false, planGroups, assignCategory }: {
-  item: RoutineDraftItem; menus: Menu[]; change: (item: RoutineDraftItem) => void; settings?: CategorySettings; editUnit?: boolean; planGroups?: string[]; assignCategory?: (menu: Menu, categoryId: string) => void
+export function RoutineFields({ item, menus, change, settings = defaultCategorySettings(), editUnit = false, planGroups, assignCategory, addPlanGroup }: {
+  item: RoutineDraftItem; menus: Menu[]; change: (item: RoutineDraftItem) => void; settings?: CategorySettings; editUnit?: boolean; planGroups?: string[]; assignCategory?: (menu: Menu, categoryId: string) => void; addPlanGroup?: (name: string) => string | undefined
 }) {
+  const [newGroup, setNewGroup] = useState('')
   const menu = menus.find(menu => menu.id === item.menuId)
   const unit = item.recordUnit ?? menu?.unit
   const mode = item.mode ?? (menu ? 'quantity' : 'display')
@@ -61,10 +62,24 @@ export function RoutineFields({ item, menus, change, settings = defaultCategoryS
         unitChangeFrom: menu && value !== menu.unit ? menu.unit : undefined })
     }}><option value="" disabled={!!menu}>単位を選ぶ</option>{units.map(value => <option key={value}>{value}</option>)}</select></label>}
     {item.unitChangeFrom && <p className="hint">単位変更は明日以降に適用します。新しい単位の記録先を保存時に設定します。</p>}
-    {planGroups ? <label>計画内グループ<select value={item.group ?? ''} onChange={event => change({ ...item, group: event.target.value || undefined })}>
-      <option value="">所属なし（記録メニュー分類で表示）</option>
-      {planGroups.map(group => <option key={group}>{group}</option>)}
-    </select></label> : <label>所属グループ<input value={item.group ?? ''} onChange={event => change({ ...item, group: event.target.value })} /></label>}
+    {planGroups ? <div className="fields">
+      <label>所属分類<select value={planGroupKey(item.group ?? '')} onChange={event => {
+        change({ ...item, group: planGroups.find(group => planGroupKey(group) === event.target.value) })
+      }}>
+        <option value="">自動（既存の分類または未分類）</option>
+        {planGroups.map(group => <option key={planGroupKey(group)} value={planGroupKey(group)}>{group}</option>)}
+      </select></label>
+      {addPlanGroup && <details className="excel-preview-group plan-group-create">
+        <summary>新しい所属分類を追加</summary>
+        <div className="fields">
+          <label>新しい分類名<input value={newGroup} onChange={event => setNewGroup(event.target.value)} /></label>
+          <button type="button" className="action" disabled={!planGroupKey(newGroup)} onClick={() => {
+            const group = addPlanGroup(newGroup)
+            if (group) { setNewGroup(''); change({ ...item, group }) }
+          }}>追加して移動</button>
+        </div>
+      </details>}
+    </div> : <label>所属グループ<input value={item.group ?? ''} onChange={event => change({ ...item, group: event.target.value })} /></label>}
     {selected && assignCategory && <label>記録メニュー分類（端末に即時保存）
       <select value={categoryIdForMenu(settings, selected)} onChange={event => assignCategory(selected, event.target.value)}>
         {settings.categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}

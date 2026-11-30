@@ -3,7 +3,7 @@ import { CalendarRange, ChevronDown } from 'lucide-react'
 import { downloadBackup, encodeLocalBackup } from './DataManagement'
 import { localDate } from './dates'
 import { ExcelImport } from './ExcelImport'
-import { assignMenuCategory, browserCategorySettings, categoryIdForMenu, readCategorySettings, writeCategorySettings, type CategorySettings } from './menuCategories'
+import { assignMenuCategory, browserCategorySettings, categoryIdForMenu, planGroupChoices, planGroupKey, readCategorySettings, writeCategorySettings, type CategorySettings } from './menuCategories'
 import { CategoryManagement } from './CategoryManagement'
 import type { LocalDate, Menu, RoutineItem, TrainingData } from './model'
 import { errorMessage, type Commit } from './recordFeedback'
@@ -15,22 +15,34 @@ import { InputError, saveMenu } from './training'
 const scheduleLabel = (item: RoutineItem) => item.schedule === 'daily' ? '毎日'
   : item.schedule === 'conditional' ? '条件付き・任意' : item.weekdays.map(day => weekdays[day]).join('・')
 
-function PlanGroups({ items, menus, settings, extra = [], renderItem, add }: {
+function PlanGroups({ items, menus, settings, extra = [], renderItem, add, reveal }: {
   items: readonly RoutineItem[]; menus: Menu[]; settings: CategorySettings; extra?: string[]
-  renderItem: (item: RoutineItem, index: number) => ReactNode; add?: (group?: string) => void
+  renderItem: (item: RoutineItem, index: number) => ReactNode; add?: (group?: string) => void; reveal?: { key: string }
 }) {
   const root = useRef<HTMLDivElement>(null)
   const groups = new Map<string, { name: string; group?: string; indices: number[] }>()
-  for (const group of extra) groups.set('plan:' + group, { name: group, group, indices: [] })
+  for (const group of extra) groups.set(planGroupKey(group), { name: group, group, indices: [] })
   items.forEach((item, index) => {
     const group = item.group?.trim()
     const menu = findRoutineMenu(menus, item)
     const category = menu && settings.categories.find(row => row.id === categoryIdForMenu(settings, menu))
-    const key = group ? 'plan:' + group : 'menu:' + (category?.id ?? '')
+    const key = planGroupKey(group ?? category?.name ?? '未分類')
     const row = groups.get(key) ?? { name: group ?? category?.name ?? '未分類', group, indices: [] }
+    if (group) row.group ??= group
     row.indices.push(index)
     groups.set(key, row)
   })
+  useEffect(() => {
+    if (!reveal) return
+    const match = [...(root.current?.querySelectorAll<HTMLDetailsElement>('details.plan-group') ?? [])]
+      .find(group => group.dataset.planGroup === reveal.key)
+    if (match) {
+      match.open = true
+      match.querySelector('summary')?.focus({ preventScroll: true })
+      match.scrollIntoView({ block: 'nearest' })
+    }
+  }, [reveal])
+
   function toggle(open: boolean) {
     root.current?.querySelectorAll<HTMLDetailsElement>('details.plan-group').forEach(group => { group.open = open })
   }
@@ -39,11 +51,11 @@ function PlanGroups({ items, menus, settings, extra = [], renderItem, add }: {
       <button type="button" className="action" onClick={() => toggle(true)}>すべて開く</button>
       <button type="button" className="action" onClick={() => toggle(false)}>すべて閉じる</button>
     </div>}
-    {[...groups].map(([key, row]) => <details className="menu-group plan-group" key={key}>
+    {[...groups].map(([key, row]) => <details className="menu-group plan-group" key={key} data-plan-group={key}>
       <summary><strong>{row.name}</strong><span>{row.indices.length}種目</span><ChevronDown size={16} aria-hidden="true" /></summary>
       <div className="plan-group-body">
         {row.indices.map(index => renderItem(items[index], index))}
-        {add && row.group && <button type="button" className="action" onClick={() => add(row.group)}>＋種目を追加</button>}
+        {add && <button type="button" className="action" onClick={() => add(row.group ?? (key === '未分類' ? undefined : row.name))}>＋種目を追加</button>}
       </div>
     </details>)}
   </div>
@@ -60,6 +72,7 @@ export default function PlanManagement({ data, commit, back, read }: {
   const [pendingMenus, setPendingMenus] = useState<Menu[]>([])
   const [categorySettings, setCategorySettings] = useState(browserCategorySettings)
   const [addedGroups, setAddedGroups] = useState<string[]>([])
+  const [revealedGroup, setRevealedGroup] = useState<{ key: string }>()
   const [groupName, setGroupName] = useState('')
   const [importing, setImporting] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -127,6 +140,7 @@ export default function PlanManagement({ data, commit, back, read }: {
     setFeedback('')
     setError('')
     setAddedGroups([])
+    setRevealedGroup(undefined)
     setGroupName('')
     setDraft({ startsOn, items: structuredClone(items.filter(item => !isMenuDeleted(data, startsOn as LocalDate, item.menuId))), sourceKey })
     requestAnimationFrame(() => {
@@ -145,6 +159,29 @@ export default function PlanManagement({ data, commit, back, read }: {
     } catch (error) {
       setError(errorMessage(error))
       return false
+    }
+  }
+
+  const groupChoices = planGroupChoices(categorySettings, [
+    ...addedGroups, ...(draft?.items.flatMap(item => item.group ? [item.group] : []) ?? []),
+  ])
+
+  function addPlanGroup(raw: string) {
+    const key = planGroupKey(raw)
+    if (!key) return undefined
+    const existing = groupChoices.find(group => planGroupKey(group) === key)
+    if (existing) return existing
+    const name = raw.trim()
+    setAddedGroups(current => current.some(group => planGroupKey(group) === key) ? current : [...current, name])
+    return name
+  }
+
+  function updateItem(next: RoutineDraftItem, old: RoutineDraftItem) {
+    setDraft(current => current && ({ ...current, items: current.items.map(item => item.id === old.id ? next : item) }))
+    if (next.group !== old.group) {
+      const menu = findRoutineMenu(menus, next)
+      const label = next.group || (menu && categorySettings.categories.find(row => row.id === categoryIdForMenu(categorySettings, menu))?.name) || '未分類'
+      setRevealedGroup({ key: planGroupKey(label) })
     }
   }
 
@@ -249,21 +286,21 @@ export default function PlanManagement({ data, commit, back, read }: {
         <details className="excel-preview-group plan-group-create"><summary>計画内グループを追加</summary><div className="fields editor">
           <label>新しい計画内グループ<input value={groupName} onChange={event => setGroupName(event.target.value)} /></label>
           <button type="button" className="action" disabled={!groupName.trim()} onClick={() => {
-            const name = groupName.trim()
-            setAddedGroups(current => current.includes(name) ? current : [...current, name])
+            const name = addPlanGroup(groupName)
+            if (name) setRevealedGroup({ key: planGroupKey(name) })
             setGroupName('')
           }}>グループを追加</button>
         </div></details>
         <CategoryManagement settings={categorySettings} change={changeCategories} />
         <p className="hint">計画内グループは計画保存時に反映します。記録メニュー分類は変更時に端末へ保存します。</p>
-        <PlanGroups items={draft.items} menus={menus} settings={categorySettings} extra={addedGroups} add={addItem}
+        <PlanGroups items={draft.items} menus={menus} settings={categorySettings} extra={addedGroups} add={addItem} reveal={revealedGroup}
           renderItem={(_, index) => {
           const item = draft.items[index]
           const fields = <>
             <RoutineFields item={item} menus={menus} settings={categorySettings} editUnit={!confirmingImport}
               assignCategory={(menu, id) => changeCategories(latest => assignMenuCategory(latest, menu, id))}
-              planGroups={[...new Set([...addedGroups, ...draft.items.flatMap(row => row.group ? [row.group] : [])])]}
-              change={next => setDraft({ ...draft, items: draft.items.map((old, i) => i === index ? next : old) })} />
+              planGroups={groupChoices} addPlanGroup={addPlanGroup}
+              change={next => updateItem(next, item)} />
             <button type="button" className="action edit-menu" onClick={() => setDraft({ ...draft, items: draft.items.filter(old => old.id !== item.id) })}>この種目を除外</button>
           </>
           return <details key={item.id} className="excel-preview-group import-draft-item">

@@ -77,6 +77,33 @@ test('作成・編集・削除と関連データを送信し、別端末で同�
   expect((await second.read()).data.records).toEqual([])
 })
 
+test('練習場所を同期して別端末へ復元し、旧データの未分類を維持する', async () => {
+  const store = create()
+  const cloud = new Cloud()
+  expect(await drain(store, cloud)).toBe('synced')
+  await store.save(data => {
+    const menus = data.menus.map(menu => menu.id === 'swing' ? { ...menu, practiceLocation: 'outdoor' as const } : menu)
+    return {
+      ...data,
+      menus,
+      routineVersions: [{
+        id: 'location-plan', startsOn: date,
+        items: [{
+          id: 'location-item', name: '素振り', menuId: 'swing', mode: 'quantity',
+          schedule: 'daily', weekdays: [], note: '', condition: '', practiceLocation: 'indoor',
+        }],
+      }],
+    }
+  })
+  expect(await drain(store, cloud)).toBe('synced')
+  const second = create()
+  expect(await drain(second, cloud)).toBe('synced')
+  const restored = (await second.read()).data
+  expect(restored.menus.find(menu => menu.id === 'swing')?.practiceLocation).toBe('outdoor')
+  expect(restored.menus.find(menu => menu.id === 'tee')).not.toHaveProperty('practiceLocation')
+  expect(restored.routineVersions?.[0].items[0].practiceLocation).toBe('indoor')
+})
+
 test('オフライン保存を再起動後に送信し、応答消失後に再送しても二重更新しない', async () => {
   const name = 'sync-restart-' + crypto.randomUUID()
   const first = createAccountStorage('owner', name)

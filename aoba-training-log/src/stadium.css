@@ -514,8 +514,12 @@ div.strike-grid, div.ball-field { cursor: default; }
 .medal-lock svg { width: 13px; height: 13px; }
 .badge-title .medal { width: 95px; height: 95px; }
 .home-activity { container: recent-days / inline-size; }
+.home-activity .activity { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.home-activity .activity time { height: 100%; }
+.home-activity .activity-edit-day { height: 100%; }
 @container recent-days (width < 332px) {
-  .home-activity .activity { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .home-activity .activity { gap: 2px; }
+  .home-activity .activity time { padding-block: 3px; }
 }
 [data-screen="ホーム"] .activity time { background: #eaf3f7; color: #142844; border-color: #8ab1c8; }
 [data-screen="ホーム"] .activity .recorded { background: #dcf8e4; border-color: #86c29a; }

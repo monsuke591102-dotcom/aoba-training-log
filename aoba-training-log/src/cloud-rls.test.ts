@@ -432,6 +432,16 @@ describe('新版RPC', () => {
     { name: 'matches欠落', accepted: true, input: json({ records: [record] }) },
     { name: 'matches空配列', accepted: true, input: json({ matches: [] }) },
     { name: '孤立した振り返り', accepted: true, input: json({ matches: [{ ...match, recordId: 'deleted-record' }] }) },
+    { name: 'メニューと計画項目の練習場所を保持', accepted: true, input: json({
+      menus: initialData().menus.map(menu => menu.id === 'swing' ? { ...menu, practiceLocation: 'outdoor' } : menu),
+      routineVersions: [{
+        id: 'location-plan', startsOn: '2026-11-20',
+        items: [{
+          id: 'location-item', name: '素振り', menuId: 'swing', mode: 'quantity',
+          schedule: 'daily', weekdays: [], note: '', condition: '', practiceLocation: 'indoor',
+        }],
+      }],
+    }) },
     { name: '未知項目を内外に保持', accepted: true, input: json({ matches: [{ ...match, future: { value: 1 } }], future: [true] }) },
     { name: '同日の複数試合', accepted: true, input: json({ matches: [match, { ...match, id: 'match-b', improve: '送球' }] }) },
     { name: '西暦0000のISO時刻', accepted: true, input: json({ matches: [{ ...match, updatedAt: '0000-02-29T00:00:00.000Z' }] }) },

@@ -241,15 +241,15 @@
 .batting-diagram figcaption { margin-bottom: 6px; font-weight: 700; color: #b9dfff; }
 .strike-grid {
   position: relative; display: block; width: 100%; max-width: var(--strike-grid-max);
-  margin-inline: auto; aspect-ratio: 5 / 8;
-  padding: 0; border: 0; background: #12283d;
+  margin-inline: auto; aspect-ratio: 4 / 5;
+  padding: 0; border: 0; background: #10263d;
   cursor: crosshair; touch-action: manipulation;
 }
 .strike-guides { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
 .strike-guides rect, .strike-guides path { stroke: #a1bdd4; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.strike-guides rect { fill: #214c66; }
-.strike-guides path { fill: none; stroke-dasharray: 3 3; }
-.strike-guides .strike-outer-guides { stroke: #65809a; }
+.strike-guides rect { fill: #28536f; }
+.strike-guides path { fill: none; }
+.strike-guides .strike-outer-guides { stroke: #7895af; }
 .zone-anchors { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .zone-anchors line { stroke: #a4cee7; stroke-width: 1; opacity: .7; vector-effect: non-scaling-stroke; }
 .zone-anchors circle { fill: #fff; stroke: #102137; stroke-width: 1; vector-effect: non-scaling-stroke; }
@@ -711,7 +711,8 @@ div.strike-grid, div.ball-field { cursor: default; }
 .pitcher-controls, .pitch-history li { display: grid; gap: 4px; }
 .pitcher-hands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
 .pitcher-hands [aria-pressed="true"] { outline: 2px solid #ffd27b; background: #315780; }
-.pitch-input-diagram { --strike-grid-max: clamp(10rem, 25svh, 15rem); }
+/* Use the wider ratio without increasing the input diagram's height cap. */
+.pitch-input-diagram { --strike-grid-max: clamp(12.8rem, 32svh, 19.2rem); }
 .pitch-input-diagram figcaption { margin-bottom: 2px; }
 .pitch-result-grid .action[data-tone="ball"] { --pitch-button: #65de91; }
 .pitch-result-grid .action[data-tone="strike"] { --pitch-button: #ffda59; }

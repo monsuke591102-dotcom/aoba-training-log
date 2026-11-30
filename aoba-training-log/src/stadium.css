@@ -237,10 +237,11 @@
 .batting-editor :is(button, summary, input, select, textarea):focus-visible {
   outline: 2px solid #fff2a9; outline-offset: 2px;
 }
-.batting-diagram { --strike-grid-max: 28rem; margin: 0; min-width: 0; }
+.batting-diagram { --strike-grid-max: 28rem; --strike-grid-scale: .85; margin: 0; min-width: 0; }
 .batting-diagram figcaption { margin-bottom: 6px; font-weight: 700; color: #b9dfff; }
 .strike-grid {
-  position: relative; display: block; width: 100%; max-width: var(--strike-grid-max);
+  position: relative; display: block;
+  width: calc(min(100%, var(--strike-grid-max)) * var(--strike-grid-scale));
   margin-inline: auto; aspect-ratio: 4 / 5;
   padding: 0; border: 0; background: #10263d;
   cursor: crosshair; touch-action: manipulation;
@@ -677,7 +678,7 @@ div.strike-grid, div.ball-field { cursor: default; }
   .match-discipline > div { grid-column: 1 / -1; overflow-wrap: anywhere; }
 }
 
-.strike-home-plate { display: block; width: min(60%, calc(var(--strike-grid-max) * .6)); margin: .25rem auto 0; color: #9fb7d6; pointer-events: none; }
+.strike-home-plate { display: block; width: calc(min(100%, var(--strike-grid-max)) * var(--strike-grid-scale) * .6); margin: .25rem auto 0; color: #9fb7d6; pointer-events: none; }
 .zone-marker { width: 9.6%; }
 .zone-marker-number { font-weight: 900; }
 .zone-selection:has(.zone-marker-badge) { width: 9.6%; height: auto; aspect-ratio: 1; border-style: dashed; }

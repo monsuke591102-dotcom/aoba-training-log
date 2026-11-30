@@ -782,10 +782,10 @@ div.strike-grid, div.ball-field { cursor: default; }
 .picker-category select { min-height: 44px; min-width: 0; padding-inline: 6px; font-size: 1rem; }
 
 .arena .score-plan { margin-top: 0; padding: 8px; gap: 5px; }
-.score-plan > div { padding-block: 0; }
+.score-plan > div { padding-block: 0; text-align: center; }
 .score-plan strong { display: block; font-size: 1rem; line-height: 1.25; font-weight: 800; }
 .score-plan p { font-size: 1.0625rem; line-height: 1.3; }
-.score-plan .kind-line { margin-top: 4px; gap: 5px; }
+.score-plan .kind-line { justify-content: center; margin-top: 4px; gap: 5px; }
 .score-plan .activity-icon { width: 18px; height: 18px; margin: 0; flex: none; }
 .scoreboard-body > .score-plan .score-link {
   width: 100%; min-height: 44px; padding: 4px 6px; display: grid; place-items: center; text-align: center;

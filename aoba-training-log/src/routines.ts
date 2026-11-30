@@ -5,26 +5,27 @@ import { saveMenu, InputError } from './training'
 export const weekdays = ['日', '月', '火', '水', '木', '金', '土']
 
 export type RoutineDraftItem = RoutineItem & {
+  unitChangeFrom?: Menu['unit']
   pausedLink?: Pick<RoutineItem, 'recordUnit' | 'target'> & { menuId: string }
 }
 
 export function changeRoutineMode(item: RoutineDraftItem, mode: RoutineItem['mode'], menus: Menu[]): RoutineDraftItem {
-  const unit = item.recordUnit ?? menus.find(menu => menu.id === item.menuId)?.unit
+  const unit = item.unitChangeFrom ?? item.recordUnit ?? menus.find(menu => menu.id === item.menuId)?.unit
   const pausedLink = item.menuId === undefined ? item.pausedLink
     : { menuId: item.menuId, recordUnit: unit, target: item.target }
   if (mode === 'quantity' && pausedLink) {
     const menu = menus.find(menu => menu.id === pausedLink.menuId)
     if (menu && menu.unit === pausedLink.recordUnit) {
-      return { ...item, ...pausedLink, mode, pausedLink: undefined }
+      return { ...item, ...pausedLink, mode, pausedLink: undefined, unitChangeFrom: undefined }
     }
   }
-  return { ...item, menuId: undefined, mode, target: undefined, pausedLink,
+  return { ...item, menuId: undefined, mode, target: undefined, pausedLink, unitChangeFrom: undefined,
     recordUnit: mode === 'quantity' ? unit : undefined }
 }
 
 export function selectRoutineMenu(item: RoutineDraftItem, menu: Menu): RoutineDraftItem {
   return { ...item, menuId: menu.id, recordUnit: menu.unit, mode: 'quantity',
-    name: item.name || menu.name, target: undefined, pausedLink: undefined }
+    name: item.name || menu.name, target: undefined, pausedLink: undefined, unitChangeFrom: undefined }
 }
 
 export function routineForDate(data: TrainingData, date: LocalDate) {
@@ -79,7 +80,7 @@ export function saveRoutine(data: TrainingData, version: Omit<RoutineVersion, 'i
   const seen = new Set<string>()
   const menuIds = new Set<string>()
   let candidate = data
-  const items = version.items.map(({ pausedLink, ...draft }) => {
+  const items = version.items.map(({ pausedLink, unitChangeFrom, ...draft }) => {
     if (draft.mode === 'quantity' && pausedLink) {
       throw new InputError(draft.name + 'の記録メニューまたは単位が変わりました。記録メニューを選び直してください。')
     }
@@ -87,7 +88,27 @@ export function saveRoutine(data: TrainingData, version: Omit<RoutineVersion, 'i
       throw new InputError(draft.name + 'は削除済みです。記録メニューを選び直すか、計画から除外してください。')
     }
     let item = { ...draft, group: draft.group?.trim() || undefined }
-    const linked = item.menuId !== undefined ? findRoutineMenu(candidate.menus, item) : undefined
+    let linked = item.menuId !== undefined ? findRoutineMenu(candidate.menus, item) : undefined
+    if (unitChangeFrom !== undefined) {
+      const unit = item.recordUnit
+      if (!linked?.enabled || linked.unit !== unitChangeFrom || !unit || item.mode !== 'quantity') {
+        throw new InputError(item.name + 'の元の記録メニューが変わりました。記録先を確認してください。')
+      }
+      if (unit !== linked.unit) {
+        if (version.startsOn <= localDate(now)) throw new InputError('単位変更の適用開始日は明日以降を選んでください。')
+        const suffix = '（' + linked.unit + '）'
+        const name = (linked.name.endsWith(suffix) ? linked.name.slice(0, -suffix.length) : linked.name) + '（' + unit + '）'
+        const matching = candidate.menus.filter(menu => menu.name.normalize('NFKC').trim() === name.normalize('NFKC').trim())
+        if (matching.length && (matching.length !== 1 || matching[0].unit !== unit ||
+          matching[0].category !== linked.category || !matching[0].enabled)) {
+          throw new InputError(name + 'と同名のメニューがあります。記録先を確認してください。')
+        }
+        const replacement = matching[0] ?? { ...linked, id: crypto.randomUUID(), name, unit }
+        if (!matching.length) candidate = saveMenu(candidate, replacement, '', now, undefined, true)
+        item = { ...item, practiceLocation: item.practiceLocation ?? linked.practiceLocation, menuId: replacement.id }
+        linked = replacement
+      }
+    }
     if (item.menuId !== undefined && (!linked || (item.recordUnit !== undefined && item.recordUnit !== linked.unit))) {
       throw new InputError(item.name + 'の記録メニューまたは単位が変わりました。記録メニューを選び直してください。')
     }

@@ -308,3 +308,28 @@ test('遡及チェックは対象日の計画・任意追加・休養日を尊�
     ...restored, plans: [{ date: monday, kind: '休養日' }],
   }, monday, 'check', true)).toThrow('休養日')
 })
+
+test('変更版の単位変更は新しい記録先だけを使い、旧計画と旧実績を保持する', () => {
+  const from = '2026-11-19'
+  const original = saveRoutine(initialData(), { id: 'base', startsOn: monday, items: [{ ...items[1], mode: 'quantity', recordUnit: '回' }] }, now)
+  const recorded = saveQuickRecord(original, monday, 'swing', '回', '自主練', { delta: 10 }, now)
+  const item = { ...original.routineVersions![0].items[0], recordUnit: '分', unitChangeFrom: '回',
+    target: { amount: 5, unit: '分' } } as const
+  const version = { id: 'revised', startsOn: from as typeof from, items: [item] }
+  const changed = saveRoutine(recorded, version, now)
+  const next = routineForDate(changed, from)!.items[0]
+  expect(changed.records).toBe(recorded.records)
+  expect(routineForDate(changed, monday)).toBe(original.routineVersions![0])
+  expect(changed.menus.find(menu => menu.id === 'swing')?.unit).toBe('回')
+  expect(next).toMatchObject({ recordUnit: '分', target: { amount: 5, unit: '分' } })
+  expect(next.menuId).not.toBe('swing')
+  expect(next).not.toHaveProperty('unitChangeFrom')
+  expect(changed.menus.find(menu => menu.id === next.menuId)).toMatchObject({ name: '素振り（分）', unit: '分', category: '打撃' })
+  expect(dailyStats(changed, monday, from).rate).toBe(50)
+  expect(dailyStats(changed, from, from).rate).toBe(0)
+  expect(decodeBackup(encodeBackup(changed, now)).data).toEqual(JSON.parse(JSON.stringify(changed)))
+  expect(saveRoutine(changed, { ...version, id: 'reuse' }, now).menus).toHaveLength(changed.menus.length)
+  expect(() => saveRoutine(recorded, { ...version, startsOn: monday }, now)).toThrow('明日以降')
+  expect(() => saveRoutine(recorded, { ...version, items: [...version.items, item] }, now)).toThrow()
+  expect(recorded.menus).toHaveLength(original.menus.length)
+})

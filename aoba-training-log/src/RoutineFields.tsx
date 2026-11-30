@@ -3,19 +3,19 @@ import { Check, ChevronDown } from 'lucide-react'
 import { MenuCategoryLabel } from './BaseballArt'
 import { PracticeLocationField } from './PracticeLocationField'
 import { units } from './initialData'
-import { defaultCategorySettings, groupedMenus, legacyCategory, type CategorySettings } from './menuCategories'
+import { categoryIdForMenu, defaultCategorySettings, groupedMenus, legacyCategory, type CategorySettings } from './menuCategories'
 import type { Menu, RoutineItem } from './model'
 import { changeRoutineMode, selectRoutineMenu, weekdays, type RoutineDraftItem } from './routines'
 
 const menuLabel = (menu: Menu) => `${menu.name}（${menu.unit}）${menu.enabled ? '' : ' · 非表示'}`
 
-export function RoutineFields({ item, menus, change, settings = defaultCategorySettings() }: {
-  item: RoutineDraftItem; menus: Menu[]; change: (item: RoutineDraftItem) => void; settings?: CategorySettings
+export function RoutineFields({ item, menus, change, settings = defaultCategorySettings(), editUnit = false, planGroups, assignCategory }: {
+  item: RoutineDraftItem; menus: Menu[]; change: (item: RoutineDraftItem) => void; settings?: CategorySettings; editUnit?: boolean; planGroups?: string[]; assignCategory?: (menu: Menu, categoryId: string) => void
 }) {
   const menu = menus.find(menu => menu.id === item.menuId)
   const unit = item.recordUnit ?? menu?.unit
   const mode = item.mode ?? (menu ? 'quantity' : 'display')
-  const needsMenu = (item.menuId !== undefined && (!menu || unit !== menu.unit)) ||
+  const needsMenu = (item.menuId !== undefined && (!menu || (unit !== menu.unit && item.unitChangeFrom === undefined))) ||
     (mode === 'quantity' && Boolean(item.pausedLink))
   const selected = needsMenu ? undefined : menu
   const groups = groupedMenus(settings, menus)
@@ -49,16 +49,27 @@ export function RoutineFields({ item, menus, change, settings = defaultCategoryS
         </ul> : <p className="hint">該当するメニューはありません。</p>}
       </details>)}
     </fieldset>
-    {(item.menuId !== undefined || needsMenu) && <p className="hint">種目名は計画内の表示名です。記録先や単位を変えるには、使いたい記録メニューを選んでください。</p>}
+    {(item.menuId !== undefined || needsMenu) && <p className="hint">種目名は計画内の表示名です。記録先を変えるときはメニューを選び直せます。</p>}
     <label>記録方法<select value={mode} onChange={event => {
       const value = event.target.value
       change(changeRoutineMode(item, value === 'display' ? undefined : value as RoutineItem['mode'], menus))
     }}><option value="display">計画の表示のみ</option><option value="quantity">数量</option><option value="check">完了チェック</option></select></label>
-    {mode === 'quantity' && <label>記録単位<select disabled={item.menuId !== undefined || needsMenu} value={unit ?? ''} onChange={event => {
+    {mode === 'quantity' && <label>記録単位<select disabled={needsMenu || (!editUnit && item.menuId !== undefined)} value={unit ?? ''} onChange={event => {
       const value = (event.target.value || undefined) as Menu['unit'] | undefined
-      change({ ...item, menuId: undefined, recordUnit: value, target: undefined })
-    }}><option value="">単位を選ぶ</option>{units.map(value => <option key={value}>{value}</option>)}</select></label>}
-    <label>所属グループ<input value={item.group ?? ''} onChange={event => change({ ...item, group: event.target.value })} /></label>
+      if (menu && !value) return
+      change({ ...item, mode: 'quantity', recordUnit: value, target: undefined,
+        unitChangeFrom: menu && value !== menu.unit ? menu.unit : undefined })
+    }}><option value="" disabled={!!menu}>単位を選ぶ</option>{units.map(value => <option key={value}>{value}</option>)}</select></label>}
+    {item.unitChangeFrom && <p className="hint">単位変更は明日以降に適用します。新しい単位の記録先を保存時に設定します。</p>}
+    {planGroups ? <label>計画内グループ<select value={item.group ?? ''} onChange={event => change({ ...item, group: event.target.value || undefined })}>
+      <option value="">所属なし（記録メニュー分類で表示）</option>
+      {planGroups.map(group => <option key={group}>{group}</option>)}
+    </select></label> : <label>所属グループ<input value={item.group ?? ''} onChange={event => change({ ...item, group: event.target.value })} /></label>}
+    {selected && assignCategory && <label>記録メニュー分類（端末に即時保存）
+      <select value={categoryIdForMenu(settings, selected)} onChange={event => assignCategory(selected, event.target.value)}>
+        {settings.categories.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
+      </select>
+    </label>}
     <PracticeLocationField value={item.practiceLocation} inherited={selected?.practiceLocation}
       onChange={practiceLocation => change({ ...item, practiceLocation })} />
     <label>実施区分<select value={item.schedule} onChange={event => change({ ...item, schedule: event.target.value as RoutineItem['schedule'] })}>

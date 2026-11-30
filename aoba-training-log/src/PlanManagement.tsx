@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import { CalendarRange } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { CalendarRange, ChevronDown } from 'lucide-react'
 import { downloadBackup, encodeLocalBackup } from './DataManagement'
 import { localDate } from './dates'
 import { ExcelImport } from './ExcelImport'
-import { browserCategorySettings } from './menuCategories'
+import { assignMenuCategory, browserCategorySettings, categoryIdForMenu, readCategorySettings, writeCategorySettings, type CategorySettings } from './menuCategories'
+import { CategoryManagement } from './CategoryManagement'
 import type { LocalDate, Menu, RoutineItem, TrainingData } from './model'
 import { errorMessage, type Commit } from './recordFeedback'
 import { NewPlanMenu, RoutineFields } from './RoutineFields'
@@ -14,6 +15,40 @@ import { InputError, saveMenu } from './training'
 const scheduleLabel = (item: RoutineItem) => item.schedule === 'daily' ? '毎日'
   : item.schedule === 'conditional' ? '条件付き・任意' : item.weekdays.map(day => weekdays[day]).join('・')
 
+function PlanGroups({ items, menus, settings, extra = [], renderItem, add }: {
+  items: readonly RoutineItem[]; menus: Menu[]; settings: CategorySettings; extra?: string[]
+  renderItem: (item: RoutineItem, index: number) => ReactNode; add?: (group?: string) => void
+}) {
+  const root = useRef<HTMLDivElement>(null)
+  const groups = new Map<string, { name: string; group?: string; indices: number[] }>()
+  for (const group of extra) groups.set('plan:' + group, { name: group, group, indices: [] })
+  items.forEach((item, index) => {
+    const group = item.group?.trim()
+    const menu = findRoutineMenu(menus, item)
+    const category = menu && settings.categories.find(row => row.id === categoryIdForMenu(settings, menu))
+    const key = group ? 'plan:' + group : 'menu:' + (category?.id ?? '')
+    const row = groups.get(key) ?? { name: group ?? category?.name ?? '未分類', group, indices: [] }
+    row.indices.push(index)
+    groups.set(key, row)
+  })
+  function toggle(open: boolean) {
+    root.current?.querySelectorAll<HTMLDetailsElement>('details.plan-group').forEach(group => { group.open = open })
+  }
+  return <div ref={root} className="plan-groups">
+    {groups.size > 0 && <div className="form-actions">
+      <button type="button" className="action" onClick={() => toggle(true)}>すべて開く</button>
+      <button type="button" className="action" onClick={() => toggle(false)}>すべて閉じる</button>
+    </div>}
+    {[...groups].map(([key, row]) => <details className="menu-group plan-group" key={key}>
+      <summary><strong>{row.name}</strong><span>{row.indices.length}種目</span><ChevronDown size={16} aria-hidden="true" /></summary>
+      <div className="plan-group-body">
+        {row.indices.map(index => renderItem(items[index], index))}
+        {add && row.group && <button type="button" className="action" onClick={() => add(row.group)}>＋種目を追加</button>}
+      </div>
+    </details>)}
+  </div>
+}
+
 export default function PlanManagement({ data, commit, back, read }: {
   data: TrainingData; commit: Commit; back: () => void; read: () => Promise<TrainingData>
 }) {
@@ -23,32 +58,113 @@ export default function PlanManagement({ data, commit, back, read }: {
   const current = routineForDate(data, today)
   const [draft, setDraft] = useState<{ startsOn: string; items: RoutineDraftItem[]; sourceKey?: string }>()
   const [pendingMenus, setPendingMenus] = useState<Menu[]>([])
-  const [categorySettings] = useState(browserCategorySettings)
+  const [categorySettings, setCategorySettings] = useState(browserCategorySettings)
+  const [addedGroups, setAddedGroups] = useState<string[]>([])
+  const [groupName, setGroupName] = useState('')
   const [importing, setImporting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [error, setError] = useState('')
   const saving = useRef(false)
-  const importHeading = useRef<HTMLHeadingElement>(null)
+  const editorHeading = useRef<HTMLHeadingElement>(null)
+  const editor = useRef<HTMLElement>(null)
+  const footer = useRef<HTMLDivElement>(null)
   const confirmingImport = Boolean(draft?.sourceKey)
   const menus = [...data.menus, ...pendingMenus]
 
+  const editing = Boolean(draft)
   useEffect(() => {
-    if (confirmingImport) importHeading.current?.focus()
-  }, [confirmingImport])
+    if (!editing) return
+    const leave = (event: Event) => {
+      if (saving.current || !window.confirm('未保存の計画を破棄しますか？')) event.preventDefault()
+    }
+    const unload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('aoba-check-plan-draft', leave)
+    window.addEventListener('beforeunload', unload)
+    return () => {
+      window.removeEventListener('aoba-check-plan-draft', leave)
+      window.removeEventListener('beforeunload', unload)
+    }
+  }, [editing])
+
+  useEffect(() => {
+    const section = editor.current
+    const bar = footer.current
+    if (!editing || confirmingImport || !section || !bar) return
+    const viewport = window.visualViewport
+    const measure = () => {
+      section.style.setProperty('--plan-footer-height', Math.ceil(bar.getBoundingClientRect().height) + 'px')
+      const shift = viewport?.scale === 1 ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0
+      section.style.setProperty('--plan-keyboard', shift + 'px')
+    }
+    const resize = new ResizeObserver(measure)
+    resize.observe(bar)
+    viewport?.addEventListener('resize', measure)
+    viewport?.addEventListener('scroll', measure)
+    measure()
+    return () => {
+      resize.disconnect()
+      viewport?.removeEventListener('resize', measure)
+      viewport?.removeEventListener('scroll', measure)
+    }
+  }, [editing, confirmingImport])
+
+  function mayReplace() {
+    return !saving.current && (!draft || window.confirm('未保存の計画を破棄しますか？'))
+  }
 
   function cancelDraft() {
+    if (!mayReplace()) return
     setDraft(undefined)
     setError('')
     setPendingMenus([])
   }
 
   function start(startsOn: string, items: RoutineDraftItem[], sourceKey?: string) {
+    if (!mayReplace()) return
     setPendingMenus([])
     setImporting(false)
     setFeedback('')
     setError('')
+    setAddedGroups([])
+    setGroupName('')
     setDraft({ startsOn, items: structuredClone(items.filter(item => !isMenuDeleted(data, startsOn as LocalDate, item.menuId))), sourceKey })
+    requestAnimationFrame(() => {
+      editorHeading.current?.focus({ preventScroll: true })
+      editorHeading.current?.scrollIntoView({ block: 'start' })
+    })
+  }
+
+  function changeCategories(edit: (latest: CategorySettings) => CategorySettings) {
+    try {
+      const next = edit(readCategorySettings(window.localStorage))
+      writeCategorySettings(window.localStorage, next)
+      setCategorySettings(next)
+      setError('')
+      return true
+    } catch (error) {
+      setError(errorMessage(error))
+      return false
+    }
+  }
+
+  function addItem(group?: string) {
+    setDraft(current => current && ({ ...current, items: [...current.items, {
+      id: crypto.randomUUID(), name: '', group, schedule: 'weekdays', weekdays: [], note: '', condition: '',
+    }] }))
+  }
+
+  function viewItems(items: readonly RoutineItem[]) {
+    return <PlanGroups items={items} menus={menus} settings={categorySettings} renderItem={item =>
+      <details className="excel-preview-group" key={item.id}><summary>{item.name} · {scheduleLabel(item)}
+        {item.target && ' · ' + item.target.amount + item.target.unit}</summary>
+        <div className="routine-item">
+          {isMenuHidden(menus, item.menuId) && <p className="hint">非表示</p>}
+          {isMenuDeleted(data, today, item.menuId) && <p className="hint">削除済み</p>}
+          {item.practiceLocation && <p className="hint">練習場所：{{outdoor:'屋外', indoor:'屋内', shared:'共通'}[item.practiceLocation]}</p>}
+          {item.condition && <p className="hint">{item.condition}</p>}{item.note && <p className="entry-note">{item.note}</p>}
+        </div>
+      </details>} />
   }
 
   async function backup() {
@@ -96,15 +212,13 @@ export default function PlanManagement({ data, commit, back, read }: {
       <h2>現在の練習計画</h2>
       {current ? <>
         <p className="hint">適用開始 {current.startsOn}</p>
-        <ul className="entries">{current.items.filter(item => !isMenuDeleted(data, today, item.menuId)).map(item => <li key={item.id}>
-          <strong>{item.group && item.group + ' · '}{item.name}</strong> · {scheduleLabel(item)}{isMenuHidden(menus, item.menuId) && ' · 非表示'}{item.target && ' · ' + item.target.amount + item.target.unit}
-          {item.condition && <p className="hint">{item.condition}</p>}{item.note && <p className="entry-note">{item.note}</p>}
-        </li>)}</ul>
+        {viewItems(current.items.filter(item => !isMenuDeleted(data, today, item.menuId)))}
       </> : <p className="hint">今日適用される計画はまだありません。</p>}
       <div className="form-actions">
         <button className="action filled" disabled={busy} onClick={() => start(today, current?.items ?? [])}>{current ? '変更版を作る' : '計画を作る'}</button>
         <button className="action" disabled={busy || !current} onClick={() => current && start(nextMonth(now), current.items)}>翌月版を作る</button>
         {!versions.some(item => item.sourceKey) && <button className="action" disabled={busy} onClick={() => {
+          if (!mayReplace()) return
           setDraft(undefined); setError(''); setFeedback(''); setImporting(true)
         }}>Excel初期取り込み</button>}
       </div>
@@ -112,18 +226,13 @@ export default function PlanManagement({ data, commit, back, read }: {
     </section>}
     {importing && <ExcelImport menus={menus} close={() => setImporting(false)} backup={backup}
       useItems={(items, sourceKey) => start(today, items, sourceKey)} />}
-    {draft && <section className="card">
+    {draft && <section ref={editor} className={'card' + (confirmingImport ? '' : ' plan-editor-with-footer')}>
       {confirmingImport
-        ? <h2 ref={importHeading} tabIndex={-1}>Excel取り込みの最終確認</h2>
-        : <h2>計画を編集</h2>}
+        ? <h2 ref={editorHeading} tabIndex={-1}>Excel取り込みの最終確認</h2>
+        : <h2 ref={editorHeading} tabIndex={-1}>計画を編集</h2>}
       <fieldset className="fields editor" disabled={busy}>
         {confirmingImport && <strong>取り込み予定：{draft.items.length}種目</strong>}
         <label>適用開始日<input type="date" min={today} value={draft.startsOn} onChange={event => setDraft({ ...draft, startsOn: event.target.value })} /></label>
-        {!confirmingImport && <div className="form-actions">
-          <button type="button" className="action filled" onClick={save}>計画を保存</button>
-          <button type="button" className="action" onClick={cancelDraft}>キャンセル</button>
-        </div>}
-        {!confirmingImport && error && <p role="alert" className="error">{error}</p>}
         {confirmingImport && <>
           <p className="hint">指定日から使う計画を登録します。過去の計画、練習記録、目標履歴は保持されます。</p>
           <div className="form-actions">
@@ -137,9 +246,23 @@ export default function PlanManagement({ data, commit, back, read }: {
           <h3>取り込み内容</h3>
           <p className="hint">種目名をタップすると編集できます。</p>
         </>}
-        {draft.items.map((item, index) => {
+        <details className="excel-preview-group plan-group-create"><summary>計画内グループを追加</summary><div className="fields editor">
+          <label>新しい計画内グループ<input value={groupName} onChange={event => setGroupName(event.target.value)} /></label>
+          <button type="button" className="action" disabled={!groupName.trim()} onClick={() => {
+            const name = groupName.trim()
+            setAddedGroups(current => current.includes(name) ? current : [...current, name])
+            setGroupName('')
+          }}>グループを追加</button>
+        </div></details>
+        <CategoryManagement settings={categorySettings} change={changeCategories} />
+        <p className="hint">計画内グループは計画保存時に反映します。記録メニュー分類は変更時に端末へ保存します。</p>
+        <PlanGroups items={draft.items} menus={menus} settings={categorySettings} extra={addedGroups} add={addItem}
+          renderItem={(_, index) => {
+          const item = draft.items[index]
           const fields = <>
-            <RoutineFields item={item} menus={menus} settings={categorySettings}
+            <RoutineFields item={item} menus={menus} settings={categorySettings} editUnit={!confirmingImport}
+              assignCategory={(menu, id) => changeCategories(latest => assignMenuCategory(latest, menu, id))}
+              planGroups={[...new Set([...addedGroups, ...draft.items.flatMap(row => row.group ? [row.group] : [])])]}
               change={next => setDraft({ ...draft, items: draft.items.map((old, i) => i === index ? next : old) })} />
             <button type="button" className="action edit-menu" onClick={() => setDraft({ ...draft, items: draft.items.filter(old => old.id !== item.id) })}>この種目を除外</button>
           </>
@@ -152,19 +275,25 @@ export default function PlanManagement({ data, commit, back, read }: {
             </summary>
             <div className="routine-item">{fields}</div>
           </details>
-        })}
-        <button type="button" className="action" onClick={() => setDraft({ ...draft, items: [...draft.items, {
-          id: crypto.randomUUID(), name: '', schedule: 'weekdays', weekdays: [], note: '', condition: '',
-        }] })}>種目を追加</button>
+        }} />
+        <button type="button" className="action" onClick={() => addItem()}>種目を追加</button>
         {confirmingImport && <details><summary>新しい記録メニューを候補に追加</summary>
           <NewPlanMenu add={menu => setPendingMenus([...pendingMenus, { ...menu, id: crypto.randomUUID() }])} /></details>}
       </fieldset>
+      {!confirmingImport && <div ref={footer} className="batting-save-bar plan-save-bar" aria-label="計画の保存操作">
+        <p className="hint plan-save-status" role="status">{busy ? '保存中…' : '未保存の計画'}</p>
+        {error && <p role="alert" className="error">{error}</p>}
+        <div className="batting-save-actions">
+          <button type="button" className="action filled" onClick={save} disabled={busy}>計画を保存</button>
+          <button type="button" className="action" onClick={cancelDraft} disabled={busy}>キャンセル</button>
+        </div>
+      </div>}
     </section>}
     <section className="card">
       <h2>計画の履歴・適用予定</h2>
       <ul className="entries">{[...versions].reverse().map(version => <li key={version.id}>
         <details><summary>{version.startsOn} · {version.items.length}種目{version === current ? ' · 適用中' : version.startsOn > today ? ' · 適用予定' : ''}</summary>
-          <ul className="compact-list">{version.items.map(item => <li key={item.id}>{item.name} · {scheduleLabel(item)}{isMenuDeleted(data, today, item.menuId) && ' · 削除済み'}{isMenuHidden(menus, item.menuId) && ' · 非表示'}{item.target && ' · ' + item.target.amount + item.target.unit}{item.condition && ' · ' + item.condition}{item.note && ' · ' + item.note}</li>)}</ul>
+          {viewItems(version.items)}
           <button type="button" className="action edit-menu" disabled={busy} onClick={() => start(version.startsOn > today ? version.startsOn : today, version.items)}>この計画をコピーして編集</button>
         </details>
       </li>)}</ul>

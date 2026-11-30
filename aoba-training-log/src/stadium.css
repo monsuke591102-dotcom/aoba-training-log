@@ -806,3 +806,18 @@ div.strike-grid, div.ball-field { cursor: default; }
 .record-disclosure[open] > summary .quick-chevron { transform: rotate(180deg); }
 .record-disclosure[data-activity="試合"] > summary { background: #4b3025; color: #ffd19a; border-color: #936747; }
 .record-disclosure[data-activity="自主練"] > summary { background: #163c38; color: #baf4cb; border-color: #4c8d78; }
+
+.plan-groups, .plan-group-body { display: grid; gap: 6px; min-width: 0; }
+.plan-group-body { padding: 6px; }
+.plan-group > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.plan-group > summary > span { margin-inline-start: auto; white-space: nowrap; }
+.plan-group[open] > summary > svg { transform: rotate(180deg); }
+.plan-editor-with-footer { padding-bottom: calc(var(--plan-footer-height, 84px) + 16px); }
+.plan-editor-with-footer input, .plan-editor-with-footer textarea, .plan-editor-with-footer select {
+  scroll-margin-bottom: calc(var(--plan-footer-height, 84px) + 12px);
+}
+.plan-save-bar { bottom: max(var(--bottom-nav-height), var(--plan-keyboard, 0px)); }
+.plan-save-bar .action { min-height: 44px; }
+.plan-save-status { max-width: 32rem; margin: 0 auto 4px; }
+.plan-group > summary { background: #1e4169; color: #deecff; }
+.plan-group-create > .fields { padding: 0 8px 8px; }

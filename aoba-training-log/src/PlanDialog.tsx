@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { X } from 'lucide-react'
 import { savePlanKind } from './activities'
 import { fromLocalDate } from './dates'
+import { japaneseHoliday } from './japaneseHolidays'
 import type { LocalDate, Plan } from './model'
 import { errorMessage, type Commit } from './recordFeedback'
 import { trainingKinds } from './training'
@@ -10,6 +11,7 @@ const labelDate = new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'lo
 const planKinds: (Plan['kind'] | '')[] = [...trainingKinds, '休養日', '']
 
 export function PlanDialog({ date, existing, commit, close }: { date: LocalDate; existing?: Plan; commit: Commit; close: () => void }) {
+  const holiday = japaneseHoliday(date)
   const [original] = useState(existing)
   const [kind, setKind] = useState<Plan['kind'] | ''>(existing?.kind ?? '')
   const [busy, setBusy] = useState(false)
@@ -57,7 +59,7 @@ export function PlanDialog({ date, existing, commit, close }: { date: LocalDate;
       <h2 id="home-plan-title">予定を編集</h2>
       <button type="button" className="action plan-close" aria-label="閉じる" disabled={busy} onClick={close}><X size={20} aria-hidden="true" /></button>
     </div>
-    <p><time dateTime={date}>{labelDate.format(fromLocalDate(date))}</time></p>
+    <p><time dateTime={date}>{labelDate.format(fromLocalDate(date))}</time>{holiday && <span className="calendar-holiday-name"> · {holiday}</span>}</p>
     <p className="hint">現在の予定 · {existing?.kind ?? '予定なし'}</p>
     <form className="editor" onSubmit={submit}>
       <fieldset className="fields" disabled={busy}>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react'
 import { CalendarDays, CalendarPlus, ChevronRight, Flag, NotebookPen } from 'lucide-react'
 import { Badges, type Badge } from './Badges'
 import { Baseball, Laurel, StadiumLights } from './BaseballArt'
+import { calendarDateTone, japaneseHoliday } from './japaneseHolidays'
 import { ActivityIcon } from './ActivityCalendar'
 import { trainingDays } from './trainingDays'
 import { fromLocalDate, localDate, recentDays } from './dates'
@@ -188,13 +189,15 @@ export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge
       <h2 id="activity-title"><CalendarDays size={19} aria-hidden="true" />直近7日間</h2>
       <ul className="activity grid grid-cols-7">{recentDays(today).map(day => {
         const key = localDate(day)
+        const holiday = japaneseHoliday(key)
+        const tone = calendarDateTone(day, holiday)
         const kinds = new Set<DayKind>(data.records.filter(record => record.date === key).map(record => record.kind))
         if (rests.has(key)) kinds.add('休養日')
         const scheduled = data.plans.find(item => item.date === key)
         const labels = [...kinds, ...(scheduled ? ['予定 ' + scheduled.kind] : [])]
         return <li key={key}><button type="button" className="activity-edit-day" aria-haspopup="dialog" onClick={event => { event.currentTarget.focus({ preventScroll: true }); setPlanDate(key) }}
-          aria-label={dateLabel.format(day) + 'の予定を編集、' + (labels.join('、') || '記録なし')}><time dateTime={key} className={rests.has(key) ? 'rest-day' : kinds.has('試合') ? 'game-day' : kinds.size ? 'recorded' : scheduled ? 'planned-day' : undefined} aria-current={key === date ? 'date' : undefined}>
-          <span>{weekday.format(day)}</span><b>{day.getDate()}</b>
+          aria-label={dateLabel.format(day) + (holiday ? '、' + holiday : '') + 'の予定を編集、' + (labels.join('、') || '記録なし')}><time dateTime={key} className={rests.has(key) ? 'rest-day' : kinds.has('試合') ? 'game-day' : kinds.size ? 'recorded' : scheduled ? 'planned-day' : undefined} aria-current={key === date ? 'date' : undefined}>
+          <span data-date-tone={tone}>{weekday.format(day)}</span><b data-date-tone={tone}>{day.getDate()}</b>
           <span className="recent-icons" aria-hidden="true">
             {[...kinds].map(kind => <ActivityIcon key={kind} kind={kind} />)}
             {scheduled && <span className="activity-plan-marker"><CalendarPlus size={11} className="scheduled-icon" /><ActivityIcon kind={scheduled.kind} /></span>}

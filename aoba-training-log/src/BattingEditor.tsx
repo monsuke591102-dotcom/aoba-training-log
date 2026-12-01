@@ -348,11 +348,15 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
     <fieldset className="batting-form" disabled={busy}>
       <p role="status">第{editedPitch?.order ?? nextOrder(pitches)}球 · B {count?.balls ?? '不明'} · S {count?.strikes ?? '不明'} · O {plate.outs ?? '不明'}</p>
       <fieldset className="pitcher-controls">
-        <legend>投手設定 · {pitcherId ? '投手' + (pitchers.findIndex(item => item.id === pitcherId) + 1) : pitchers.length ? '未設定' : '投手1'}</legend>
-        {pitchers.length > 0 && <label>次の投球の投手<select value={pitcherId ?? ''} disabled={pitchPending}
-          onChange={event => selectPitcher(event.target.value || undefined)}>
-          <option value="">未設定</option>{pitchers.map((item, index) => <option value={item.id} key={item.id}>投手{index + 1}</option>)}
-        </select></label>}
+        <label className="pitcher-selection">
+          <span>相手投手</span>
+          {pitchers.length > 0 ? <span className="pitcher-select-wrap">
+            <select className="action pitcher-select" value={pitcherId ?? ''} disabled={pitchPending}
+              onChange={event => selectPitcher(event.target.value || undefined)}>
+              <option value="">未設定</option>{pitchers.map((item, index) => <option value={item.id} key={item.id}>投手{index + 1}</option>)}
+            </select>
+          </span> : <span>未設定</span>}
+        </label>
         <div className="pitcher-hands" role="group" aria-label="投手の利き腕">
           {([['right', '右投手'], ['left', '左投手'], ['unknown', '不明']] as const).map(([hand, label]) =>
             <button key={hand} type="button" className="action" aria-pressed={!!pitcherId && handOf(pitcherId) === hand}
@@ -370,8 +374,8 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
           setPitchers(rows => [...rows, { id, hand: 'unknown' }])
           selectPitcher(id)
         }}>投手交代・新規投手</button>}
-        {pitchPending ? <p className="hint">投球を確定するか、下の「投球の選択を取り消す」で解除すると投手を変更できます。</p>
-          : pitcherId && <p className="hint">利き腕ボタンは選択中の投手を訂正します。別の投手は「投手交代」を使います。</p>}
+        {pitchPending ? <p className="hint">投球を確定または取り消すと、投手を変更できます。</p>
+          : pitcherId && <p className="hint">利き腕は選択中の投手に反映します。</p>}
       </fieldset>
       <div className="batting-panel">
           <fieldset className="pitch-type-grid"><legend>球種</legend>

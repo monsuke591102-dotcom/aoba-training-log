@@ -94,13 +94,13 @@ test('年をまたぐ週の目標は週末時点の設定を使い、別週に1�
   expect(managementProgress(data, monday).points).toBe(60)
 })
 
-test('月間カレンダーは月曜始まりで隣接月・閏日を含む', () => {
+test('月間カレンダーは日曜始まりで隣接月・閏日を含む', () => {
   const dates = monthGrid(new Date(2024, 1, 15))
-  expect(dates[0]).toBe('2024-01-29')
-  expect(dates.at(-1)).toBe('2024-03-03')
+  expect(dates[0]).toBe('2024-01-28')
+  expect(dates.at(-1)).toBe('2024-03-02')
   expect(dates).toContain('2024-02-29')
   expect(new Set(dates).size).toBe(35)
-  expect(monthGrid(new Date(2027, 0, 1))[0]).toBe('2026-12-28')
+  expect(monthGrid(new Date(2027, 0, 1))[0]).toBe('2026-12-27')
 })
 
 test('日次目標は各目標100%上限の平均を使い、週間目標・別単位・予定を混同しない', () => {

@@ -27,7 +27,7 @@ export function isLocalDate(value: string): value is LocalDate {
 
 export function monthGrid(month: Date): LocalDate[] {
   const first = new Date(month.getFullYear(), month.getMonth(), 1)
-  const leading = (first.getDay() + 6) % 7
+  const leading = first.getDay()
   const length = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
   return Array.from({ length: Math.ceil((leading + length) / 7) * 7 },
     (_, index) => localDate(shiftDate(first, index - leading)))

@@ -5,7 +5,7 @@ import { savePlan } from './activities'
 import { decodeBackup, encodeBackup, restoreBackup } from './backup'
 import Growth from './Growth'
 import { initialData } from './initialData'
-import { assignMenuCategory, defaultCategorySettings, groupedMenus, moveCategory,
+import { assignMenuCategory, defaultCategorySettings, deleteCustomCategory, groupedMenus, moveCategory,
   readCategorySettings, saveCategory, writeCategorySettings } from './menuCategories'
 import type { Menu } from './model'
 import { RoutineFields } from './RoutineFields'
@@ -78,4 +78,19 @@ test('分類設定を再読込とJSON復元で保ち、旧ファイルや失敗�
   const invalid = { ...settings, assignments: [{ menuId: 'new-menu', categoryId: 'missing' }] }
   expect(() => decodeBackup(JSON.stringify({ ...backup, menuCategories: invalid }))).toThrow('分類設定')
   expect(await device.read()).toEqual(data)
+})
+
+test('追加分類の削除と移動を一体で行い、標準分類と元設定を保全する', () => {
+  const menu = initialData().menus[0]
+  const newSettings = saveCategory(defaultCategorySettings(), '追加分類')
+  const id = newSettings.categories.at(-1)!.id
+  const assigned = assignMenuCategory(newSettings, menu, id)
+  expect(() => deleteCustomCategory(assigned, id, '')).toThrow('移動先')
+  expect(() => deleteCustomCategory(assigned, 'batting', 'fielding')).toThrow('追加した分類')
+  const result = deleteCustomCategory(assigned, id, 'fielding')
+  expect(result.categories.some(row => row.id === id)).toBe(false)
+  expect(result.assignments).toEqual([{ menuId: menu.id, categoryId: 'fielding' }])
+  expect(assigned.assignments).toEqual([{ menuId: menu.id, categoryId: id }])
+  expect(decodeBackup(encodeBackup(initialData(), now, [], result)).menuCategories).toEqual(result)
+  expect(deleteCustomCategory(newSettings, id, '')).toEqual(defaultCategorySettings())
 })

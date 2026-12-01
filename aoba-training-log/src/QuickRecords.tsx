@@ -2,7 +2,7 @@ import { PlanMenuStatus } from './PlanMenuStatus'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, House, Layers, Sun } from 'lucide-react'
 import { dailyStats } from './progress'
-import { browserCategorySettings, categoryIdForMenu } from './menuCategories'
+import { browserCategorySettings, categoryIdForMenu, planGroupKey } from './menuCategories'
 import { Equipment } from './BaseballArt'
 import type { LocalDate, Menu, PracticeLocation, RoutineItem, TrainingData, TrainingKind } from './model'
 import { quickBaseline, quickMetrics, saveQuickBatch, type QuickDraft } from './quickRecord'
@@ -188,6 +188,34 @@ export function QuickRecords({ data, commit, date, today = date, kind, onDraft, 
     (!category || categoryIdForMenu(categorySettings, menu) === category))
   const selectedMenus = available.filter(menu => picked.includes(menu.id))
 
+  const categoryName = (menu?: Menu) => menu && categorySettings.categories.find(row => row.id === categoryIdForMenu(categorySettings, menu))?.name
+  const categoryFor = (item?: RoutineItem, menu?: Menu) =>
+    item?.group?.trim() || categoryName(menu ?? data.menus.find(row => row.id === item?.menuId)) || '未分類'
+
+  function categories(planned: Menu[], checks: RoutineItem[], removals: RoutineItem[], options: RoutineItem[], others: Menu[]) {
+    const plannedCategory = (menu: Menu) => categoryFor(scheduled.find(item => item.menuId === menu.id), menu)
+    const names = new Map<string, string>()
+    const used = [...planned.map(plannedCategory), ...checks.map(item => categoryFor(item)),
+      ...removals.map(item => categoryFor(item)), ...options.map(item => categoryFor(item)), ...others.map(menu => categoryFor(undefined, menu))]
+    for (const name of [...categorySettings.categories.map(row => row.name), ...used]) {
+      const key = planGroupKey(name)
+      if (!names.has(key)) names.set(key, name)
+    }
+    return [...names].flatMap(([key, name]) => {
+      const is = (value: string) => planGroupKey(value) === key
+      const p = planned.filter(menu => is(plannedCategory(menu)))
+      const c = checks.filter(item => is(categoryFor(item)))
+      const r = removals.filter(item => is(categoryFor(item)))
+      const o = options.filter(item => is(categoryFor(item)))
+      const x = others.filter(menu => is(categoryFor(undefined, menu)))
+      const count = p.length + c.length + o.length + x.length
+      return count || r.length ? [<details className="quick-location quick-category" key={key}>
+        <summary><span>{name}</span><small>{count}種目</small><ChevronDown size={16} className="quick-chevron" aria-hidden="true" /></summary>
+        {sections(p, c, r, o, x)}
+      </details>] : []
+    })
+  }
+
   const content = <>
     {canRecord && (choicesByMenu.length > 0 || onSettings) && <details className="quick-help">
       <summary>＋ 予定外の練習を追加</summary>
@@ -226,7 +254,7 @@ export function QuickRecords({ data, commit, date, today = date, kind, onDraft, 
       return <details className="quick-location" data-location={id} key={id}>
         <summary><Icon size={19} aria-hidden="true" /><span>{title}</span>
           {unsaved > 0 && <small>未保存 {unsaved}件</small>}<ChevronDown size={16} className="quick-chevron" aria-hidden="true" /></summary>
-        {sections(planned, checks, removals, options, others)}
+        {categories(planned, checks, removals, options, others)}
       </details>
     }) : sections(visible, notesOnly, added, conditional, remaining)}
     {canRecord && <div className="form-actions">

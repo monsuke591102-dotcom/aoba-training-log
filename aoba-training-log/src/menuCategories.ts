@@ -110,3 +110,17 @@ export function planGroupChoices(settings: CategorySettings, groups: readonly st
   }
   return [...names.values()]
 }
+
+export function deleteCustomCategory(settings: CategorySettings, id: string, destination: string) {
+  if (!id.startsWith('custom-') || !settings.categories.some(category => category.id === id)) {
+    throw new InputError('追加した分類だけを削除できます。')
+  }
+  const used = settings.assignments.some(row => row.categoryId === id)
+  if (used && (destination === id || !settings.categories.some(category => category.id === destination))) {
+    throw new InputError('メニューの移動先を選んでください。')
+  }
+  return {
+    categories: settings.categories.filter(row => row.id !== id),
+    assignments: settings.assignments.map(row => row.categoryId === id ? { ...row, categoryId: destination } : row),
+  }
+}

@@ -73,6 +73,8 @@ export default function PlanManagement({ data, commit, back, read }: {
   const [categorySettings, setCategorySettings] = useState(browserCategorySettings)
   const [addedGroups, setAddedGroups] = useState<string[]>([])
   const [revealedGroup, setRevealedGroup] = useState<{ key: string }>()
+  const [deleteGroup, setDeleteGroup] = useState('')
+  const [destination, setDestination] = useState('')
   const [groupName, setGroupName] = useState('')
   const [importing, setImporting] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -140,6 +142,8 @@ export default function PlanManagement({ data, commit, back, read }: {
     setFeedback('')
     setError('')
     setAddedGroups([])
+    setDeleteGroup('')
+    setDestination('')
     setRevealedGroup(undefined)
     setGroupName('')
     setDraft({ startsOn, items: structuredClone(items.filter(item => !isMenuDeleted(data, startsOn as LocalDate, item.menuId))), sourceKey })
@@ -165,6 +169,21 @@ export default function PlanManagement({ data, commit, back, read }: {
   const groupChoices = planGroupChoices(categorySettings, [
     ...addedGroups, ...(draft?.items.flatMap(item => item.group ? [item.group] : []) ?? []),
   ])
+
+  const explicitGroups = [...new Map([...addedGroups, ...(draft?.items.flatMap(item => item.group ? [item.group] : []) ?? [])]
+    .map(name => [planGroupKey(name), name])).entries()]
+  const affected = draft?.items.filter(item => item.group && planGroupKey(item.group) === deleteGroup).length ?? 0
+
+  function removePlanGroup() {
+    if (!deleteGroup || (affected > 0 && !destination)) return
+    const replacement = groupChoices.find(name => 'group:' + planGroupKey(name) === destination)
+    if (!window.confirm('計画内グループを変更版から除きます。種目と過去の計画は残します。続けますか？')) return
+    setDraft(current => current && ({ ...current, items: current.items.map(item =>
+      item.group && planGroupKey(item.group) === deleteGroup ? { ...item, group: replacement } : item) }))
+    setAddedGroups(current => current.filter(name => planGroupKey(name) !== deleteGroup))
+    setDeleteGroup('')
+    setDestination('')
+  }
 
   function addPlanGroup(raw: string) {
     const key = planGroupKey(raw)
@@ -291,6 +310,20 @@ export default function PlanManagement({ data, commit, back, read }: {
             setGroupName('')
           }}>グループを追加</button>
         </div></details>
+        {explicitGroups.length > 0 && <details className="excel-preview-group plan-group-create">
+          <summary>計画内グループを削除</summary>
+          <div className="fields">
+            <label>削除する計画内グループ<select value={deleteGroup} onChange={event => {setDeleteGroup(event.target.value); setDestination('')}}>
+              <option value="">選択してください</option>{explicitGroups.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+            </select></label>
+            {deleteGroup && <p className="hint">所属種目 {affected}件。記録メニュー分類は保持します。</p>}
+            {affected > 0 && <label>種目の移動先<select value={destination} onChange={event => setDestination(event.target.value)}>
+              <option value="">選択してください</option><option value="auto">自動（既存の分類または未分類）</option>
+              {groupChoices.filter(name => planGroupKey(name) !== deleteGroup).map(name => <option key={name} value={'group:' + planGroupKey(name)}>{name}</option>)}
+            </select></label>}
+            <button type="button" className="action danger" disabled={!deleteGroup || (affected > 0 && !destination)} onClick={removePlanGroup}>計画内グループを削除</button>
+          </div>
+        </details>}
         <CategoryManagement settings={categorySettings} change={changeCategories} />
         <p className="hint">計画内グループは計画保存時に反映します。記録メニュー分類は変更時に端末へ保存します。</p>
         <PlanGroups items={draft.items} menus={menus} settings={categorySettings} extra={addedGroups} add={addItem} reveal={revealedGroup}

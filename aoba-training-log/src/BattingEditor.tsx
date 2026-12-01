@@ -126,7 +126,7 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
   const [initialActivePitcherId] = useState(details?.currentPitcherId)
   const [pitchers, setPitchers] = useState<OpposingPitcher[]>(details?.pitchers ?? [])
   const [activePitcherId, setActivePitcherId] = useState(details?.currentPitcherId)
-  const [pitcherId, setPitcherId] = useState(previous ? previous.pitches?.at(-1)?.pitcherId : details?.currentPitcherId)
+  const [pitcherId, setPitcherId] = useState(previous ? previous.pitches?.at(-1)?.pitcherId : details?.currentPitcherId ?? details?.pitchers?.at(-1)?.id)
   const [fullSequence, setFullSequence] = useState(!previous || previous.pitchSequenceComplete === true)
   const pitchAccepted = useRef<PlateAppearance | undefined>(undefined)
   const [correctablePitchId, setCorrectablePitchId] = useState<string>()
@@ -220,6 +220,7 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
     if (earlier?.id !== correctablePitchId || !sequenceBefore.current) {
       sequenceBefore.current = { plate, manualTerminal }
     }
+    if (!previous && !earlier && pitcherId) setActivePitcherId(pitcherId)
     pitchAccepted.current = plate
     setCorrectablePitchId(row.id)
     if (!selectedResult && earlier?.result === result) {
@@ -346,25 +347,32 @@ export function PlateEditor({ previous, order, target, ownerAppearances = [], co
     <h2>第{plate.order}打席</h2>
     <fieldset className="batting-form" disabled={busy}>
       <p role="status">第{editedPitch?.order ?? nextOrder(pitches)}球 · B {count?.balls ?? '不明'} · S {count?.strikes ?? '不明'} · O {plate.outs ?? '不明'}</p>
-      <details className="pitcher-settings">
-        <summary>投手設定{pitcherId && ` · 投手${pitchers.findIndex(item => item.id === pitcherId) + 1}（${handOf(pitcherId) === "right" ? "右" : handOf(pitcherId) === "left" ? "左" : "不明"}）`}</summary>
-        <div className="pitcher-controls">
-        <label>投手（次の投球）<select value={pitcherId ?? ''} disabled={pitchPending}
+      <fieldset className="pitcher-controls">
+        <legend>投手設定 · {pitcherId ? '投手' + (pitchers.findIndex(item => item.id === pitcherId) + 1) : pitchers.length ? '未設定' : '投手1'}</legend>
+        {pitchers.length > 0 && <label>次の投球の投手<select value={pitcherId ?? ''} disabled={pitchPending}
           onChange={event => selectPitcher(event.target.value || undefined)}>
           <option value="">未設定</option>{pitchers.map((item, index) => <option value={item.id} key={item.id}>投手{index + 1}</option>)}
-        </select></label>
-        {pitcherId && <div className="pitcher-hands" role="group" aria-label="この投手の利き腕を訂正">
-          {([['right', '右'], ['left', '左'], ['unknown', '不明']] as const).map(([hand, label]) =>
-            <button key={hand} type="button" className="action" aria-pressed={handOf(pitcherId) === hand} disabled={pitchPending}
-              onClick={() => setPitchers(rows => rows.map(item => item.id === pitcherId ? { ...item, hand } : item))}>{label}</button>)}
-        </div>}
-        <button type="button" className="action" disabled={pitchPending} onClick={() => {
+        </select></label>}
+        <div className="pitcher-hands" role="group" aria-label="投手の利き腕">
+          {([['right', '右投手'], ['left', '左投手'], ['unknown', '不明']] as const).map(([hand, label]) =>
+            <button key={hand} type="button" className="action" aria-pressed={!!pitcherId && handOf(pitcherId) === hand}
+              disabled={pitchPending || (!pitcherId && pitchers.length > 0)} onClick={() => {
+                if (pitcherId) setPitchers(rows => rows.map(item => item.id === pitcherId ? { ...item, hand } : item))
+                else {
+                  const id = crypto.randomUUID()
+                  setPitchers([{ id, hand }])
+                  selectPitcher(id)
+                }
+              }}>{label}</button>)}
+        </div>
+        {pitchers.length > 0 && <button type="button" className="action" disabled={pitchPending} onClick={() => {
           const id = crypto.randomUUID()
           setPitchers(rows => [...rows, { id, hand: 'unknown' }])
           selectPitcher(id)
-        }}>投手交代・新規投手</button>
-        </div>
-      </details>
+        }}>投手交代・新規投手</button>}
+        {pitchPending ? <p className="hint">投球を確定するか、下の「投球の選択を取り消す」で解除すると投手を変更できます。</p>
+          : pitcherId && <p className="hint">利き腕ボタンは選択中の投手を訂正します。別の投手は「投手交代」を使います。</p>}
+      </fieldset>
       <div className="batting-panel">
           <fieldset className="pitch-type-grid"><legend>球種</legend>
             {pitchTypes.map(type => <button key={pitchNameKey(type.name)} type="button" className="action" title={type.name}

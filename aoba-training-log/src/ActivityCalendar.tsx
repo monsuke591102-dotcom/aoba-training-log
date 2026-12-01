@@ -25,7 +25,7 @@ export function ActivityCalendar({ month, today, selected, activity, skipped, on
       <button className="action" aria-label="次の月" disabled={busy} onClick={() => onMonth(1)}><ChevronRight size={20} /></button>
     </div>
     <div className="calendar-grid">
-      {[...'月火水木金土日'].map(day => <span className="calendar-weekday" key={day}>{day}</span>)}
+      {[...'日月火水木金土'].map((day, index) => <span className="calendar-weekday" data-weekday={index} key={day}>{day}</span>)}
       {monthGrid(month).map(date => {
         const day = fromLocalDate(date)
         const entry = activity.get(date)
@@ -36,7 +36,7 @@ export function ActivityCalendar({ month, today, selected, activity, skipped, on
         })
         const skippedDay = skipped?.has(date)
         return <button type="button" key={date} className={'calendar-day' + (day.getMonth() !== month.getMonth() ? ' outside' : '')}
-          aria-current={date === today ? 'date' : undefined} aria-pressed={date === selected} disabled={busy}
+          data-weekday={day.getDay()} aria-current={date === today ? 'date' : undefined} aria-pressed={date === selected} disabled={busy}
           aria-label={[dateLabel.format(day), ...markers.map(({kind, planned, actual}) =>
             (planned ? actual ? '予定・実績：' : '予定：' : '実績：') + kind), ...(skippedDay ? ['見送りあり'] : [])].join('、')}
           onClick={() => onDate(date)}>

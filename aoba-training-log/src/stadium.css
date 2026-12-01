@@ -449,8 +449,20 @@ div.strike-grid, div.ball-field { cursor: default; }
 }
 .monthly-month { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .monthly-month .action { display: grid; place-items: center; min-width: 44px; padding: 5px; }
-.monthly-days strong { color: #fff; }
-.monthly-progress > .action { justify-self: start; }
+.practice-period-toggle, .practice-days { display: grid; gap: 6px; }
+.practice-period-toggle { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.practice-days { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+.practice-days > div {
+  padding: 7px 3px; text-align: center; background: #0c2440; border: 1px solid #30577d; border-radius: 8px;
+}
+.practice-days dt, .practice-days dd { margin: 0; font-size: .78rem; }
+.practice-days dd, .monthly-month span { white-space: nowrap; }
+.practice-days strong { color: #fff; font-size: 1.4rem; font-variant-numeric: tabular-nums; }
+.practice-rate { display: grid; gap: 4px; margin-top: 8px; }
+.practice-rate > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+.practice-rate strong { color: #fff; font-size: 1.2rem; }
+.practice-rate .meter { width: 100%; }
+.practice-rate-empty { min-height: .5rem; border: 1px solid #30577d; border-radius: 999px; }
 .arena .gauge svg { filter: drop-shadow(0 0 5px #2eaefb85); }
 .gauge-bezel { stroke-width: 2.8; }
 .gauge-inner { stroke-width: 1.6; }

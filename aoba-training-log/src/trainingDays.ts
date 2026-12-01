@@ -68,7 +68,7 @@ function practiceInRange(data: TrainingData, range: { start: LocalDate; end: Loc
       if (fulfilled) completed++
     }
   }
-  return { planned, actual, extra, rate: due ? Math.round(100 * completed / due) : null }
+  return { planned, actual, extra, completed, due, rate: due ? Math.round(100 * completed / due) : null }
 }
 
 export function completedPracticeWeek(data: TrainingData, start: LocalDate, end: LocalDate, today: LocalDate) {

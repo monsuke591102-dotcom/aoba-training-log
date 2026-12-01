@@ -50,7 +50,7 @@ test('見送りと未記録は異なる。等重みでは完全達成メニュ�
 
 test('計画由来の自主練は試合予定と共存し、完了チェックだけでも実績日になる', () => {
   const seed: TrainingData = { ...fixture(), plans: [{ date, kind: '試合', menuIds: [] }], records: [] }
-  expect(monthlyPractice(seed, date, date)).toEqual({ planned: 1, actual: 1, extra: 0, rate: 100 })
+  expect(monthlyPractice(seed, date, date)).toEqual({ planned: 1, actual: 1, extra: 0, completed: 1, due: 1, rate: 100 })
   expect(managementProgress(seed, now)).toMatchObject({ points: 10 })
   expect(managementProgress(seed, now).badges[0]).toMatchObject({ earned: true, earnedAt: undefined })
 })
@@ -71,7 +71,7 @@ test('期間は日数より評価単位数で加重し、場所の割当だけ�
 
 test('予定消化では同日の別種別だけを完了にせず、当日の未消化は分母から外す', () => {
   const data = add({ ...initialData(), plans: [{ date, kind: 'チーム練習', menuIds: [] }] }, 'swing', '10')
-  expect(monthlyPractice(data, date, date)).toEqual({ planned: 1, actual: 1, extra: 0, rate: null })
+  expect(monthlyPractice(data, date, date)).toEqual({ planned: 1, actual: 1, extra: 0, completed: 0, due: 0, rate: null })
   expect(monthlyPractice(data, date, '2026-12-01').rate).toBe(0)
   expect(monthlyPractice(add(data, 'tee', '10', 'チーム練習'), date, date).rate).toBe(100)
 })

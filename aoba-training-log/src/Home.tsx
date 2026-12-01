@@ -179,9 +179,9 @@ export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge
     <QuickRecords key={date} data={data} onDraft={onDraft} commit={commit} date={date} groupByLocation kind="自主練" onSettings={onSettings} />
 
     <MonthlyProgress data={data} today={date}>
-      {date < practicePointsStart && <p className="hint">今週の30ptは旧ルールです。{legacyGoal
-        ? '記録 ' + weeklyStats(data, today).days + '日 / 目標 ' + legacyGoal + '日'
-        : '週間目標が設定されていないため対象外です。'}</p>}
+      {date < practicePointsStart && <p className="hint">12月6日までの週間ポイント（30pt）{legacyGoal
+        ? 'は目標 ' + legacyGoal + '日で獲得（記録 ' + weeklyStats(data, today).days + '日）。'
+        : 'は週間目標が未設定のため対象外です。'}</p>}
     </MonthlyProgress>
 
     <section className="club-panel home-activity" aria-labelledby="activity-title">

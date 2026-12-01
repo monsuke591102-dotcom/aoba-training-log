@@ -22,10 +22,10 @@ test('月間の予定・実績を日別集計し、未実施の当日と未来�
   for (const d of ['2026-11-16', '2026-11-17', '2026-11-18'] as const) {
     state = { ...state, ...saveQuickRecord(state, d, 'swing', '回', '自主練', { delta: 10 }), plans }
   }
-  expect(monthlyPractice(state, date, date)).toEqual({ planned: 4, actual: 3, extra: 2, rate: 50 })
+  expect(monthlyPractice(state, date, date)).toEqual({ planned: 4, actual: 3, extra: 2, completed: 1, due: 2, rate: 50 })
   const today = saveQuickRecord(state, date, 'swing', '回', '自主練', { delta: 1 })
-  expect(monthlyPractice(today, date, date)).toEqual({ planned: 4, actual: 4, extra: 2, rate: 67 })
-  expect(monthlyPractice({ ...today, plans: [] }, date, date)).toEqual({ planned: 0, actual: 4, extra: 4, rate: null })
+  expect(monthlyPractice(today, date, date)).toEqual({ planned: 4, actual: 4, extra: 2, completed: 2, due: 3, rate: 67 })
+  expect(monthlyPractice({ ...today, plans: [] }, date, date)).toEqual({ planned: 0, actual: 4, extra: 4, completed: 0, due: 0, rate: null })
 })
 
 test('一括保存が失敗した場合は全件を保持し、古い下書きの再送を拒否する', () => {

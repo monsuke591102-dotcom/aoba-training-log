@@ -46,6 +46,6 @@ test('月またぎの週、種類の照合、完了チェック、予定外、�
     { date: '2026-11-30', kind: '自主練', menuIds: [] }, { date: day, kind: 'チーム練習', menuIds: [] },
     { date: '2026-12-02', kind: '自主練', menuIds: [] }, { date: '2026-12-03', kind: '試合', menuIds: [] },
   ], routineCompletions: [{ date: '2026-11-30', itemId: 'check' }] }
-  expect(weeklyPractice(record(data, day, '自主練'), day, day)).toEqual({ planned: 3, actual: 2, extra: 0, rate: 100 })
-  expect(weeklyPractice(data, day, '2026-12-02')).toEqual({ planned: 3, actual: 1, extra: 0, rate: 50 })
+  expect(weeklyPractice(record(data, day, '自主練'), day, day)).toEqual({ planned: 3, actual: 2, extra: 0, completed: 1, due: 1, rate: 100 })
+  expect(weeklyPractice(data, day, '2026-12-02')).toEqual({ planned: 3, actual: 1, extra: 0, completed: 1, due: 2, rate: 50 })
 })

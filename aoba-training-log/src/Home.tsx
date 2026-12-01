@@ -1,3 +1,4 @@
+import { currentGoal, weeklyStats } from './training'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { CalendarDays, CalendarPlus, ChevronRight, Flag, NotebookPen } from 'lucide-react'
 import { Badges, type Badge } from './Badges'
@@ -12,8 +13,7 @@ import { HomeBattingSummary } from './BattingStatsView'
 import type { BattingGame } from './recordHistory'
 import type { Commit } from './recordFeedback'
 import type { DayKind, LocalDate, TrainingData } from './model'
-import { dailyStats, managementProgress, periodAchievement } from './progress'
-import { currentGoal, weeklyStats } from './training'
+import { dailyStats, managementProgress, periodAchievement, practicePointsStart } from './progress'
 import { useLocalDay } from './useLocalDay'
 
 const dateLabel = new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' })
@@ -112,7 +112,7 @@ function Status({ progress }: { progress: Progress }) {
         <summary>ポイントの仕組み</summary>
         <p>ポイントとレベルは練習を管理する行動の目安です。選手の技術力の評価とは別の指標です。</p>
         <ul className="compact-list">
-          {['その日の初回練習記録 10pt', '日次振り返り 5pt', '週次振り返り 20pt', '週間目標達成 30pt', '休養日記録 5pt'].map(text => <li key={text}>{text}</li>)}
+          {['その日の初回練習記録 10pt', '日次振り返り 5pt', '週次振り返り 20pt', '週間ポイント 30pt', '休養日記録 5pt'].map(text => <li key={text}>{text}</li>)}
         </ul>
       </details>
     </div>
@@ -132,8 +132,7 @@ export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge
   const plan = data.plans.find(item => item.date === date)
   const rests = new Set(data.rests.map(item => item.date))
   const todayPlans = [...(trainingDays(data, date).get(date)?.plans ?? [])]
-  const week = weeklyStats(data, today)
-  const goal = currentGoal(data.goals, 'weekly', date)?.days
+  const legacyGoal = date < practicePointsStart ? currentGoal(data.goals, 'weekly', date)?.days : undefined
   const daily = dailyStats(data, date, date)
   const skips = data.skippedMenus.filter(item => item.date === date)
   const progress = managementProgress(data, today)
@@ -179,16 +178,11 @@ export function Home({ data, commit, onPlan, onReflection, onBadge, pendingGauge
     </div>
     <QuickRecords key={date} data={data} onDraft={onDraft} commit={commit} date={date} groupByLocation kind="自主練" onSettings={onSettings} />
 
-    <MonthlyProgress data={data} today={date} />
-
-    <section className="club-panel weekly-panel" aria-labelledby="weekly-title">
-      <h2 id="weekly-title"><Flag size={19} aria-hidden="true" />週間目標</h2>
-      <div className="weekly-score">
-        <p><strong>{week.days}</strong> 日 <span>{goal ? '/ 目標 ' + goal + '日' : '/ 目標未設定'}</span></p>
-        {week.rate !== null && <strong className={week.rate >= 100 ? 'success' : undefined}>{week.rate}%</strong>}
-      </div>
-      {goal ? <Meter value={week.days} max={goal} label={'週間目標 ' + week.rate + '%'} /> : <div className="meter-empty" aria-hidden="true" />}
-    </section>
+    <MonthlyProgress data={data} today={date}>
+      {date < practicePointsStart && <p className="hint">今週の30ptは旧ルールです。{legacyGoal
+        ? '記録 ' + weeklyStats(data, today).days + '日 / 目標 ' + legacyGoal + '日'
+        : '週間目標が設定されていないため対象外です。'}</p>}
+    </MonthlyProgress>
 
     <section className="club-panel home-activity" aria-labelledby="activity-title">
       <h2 id="activity-title"><CalendarDays size={19} aria-hidden="true" />直近7日間</h2>

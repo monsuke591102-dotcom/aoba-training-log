@@ -159,3 +159,9 @@ export function saveMenu(data: TrainingData, menu: Menu, target: string, now = n
 
 
 
+
+export function saveSkillGoal(data: TrainingData, skill: string, now = new Date()): TrainingData {
+  const text = skill.trim()
+  if (text === (currentGoal(data.goals, 'skill', localDate(now))?.text ?? '')) return data
+  return { ...data, goals: [...data.goals, { ...goalStamp(now), kind: 'skill', text }] }
+}

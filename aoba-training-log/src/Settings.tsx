@@ -12,7 +12,7 @@ import { assignMenuCategory, browserCategorySettings, categoryIdForMenu, grouped
 import { canDeleteMenusLocally } from './menuDeletionAccess'
 import type { Goal, Menu, TrainingData } from './model'
 import { errorMessage, rejectInvalidNumber, type Commit } from './Records'
-import { currentGoal, deleteMenu, menuStats, saveGoals, saveMenu, setMenuEnabled, weekDates } from './training'
+import { currentGoal, deleteMenu, menuStats, saveSkillGoal, saveMenu, setMenuEnabled, weekDates } from './training'
 
 function MenuEditor({ menu, data, commit, close, onSaved, settings, initialCategory, create = false }: {
   menu: Menu; data: TrainingData; commit: Commit; close: () => void;
@@ -91,7 +91,6 @@ export function Settings({ data, commit, onDataManagement, onCloudAccount, onPla
   const today = new Date()
   const date = localDate(today)
   const [start, end] = weekDates(today)
-  const [days, setDays] = useState(String(currentGoal(data.goals, 'weekly', date)?.days ?? ''))
   const [skill, setSkill] = useState(currentGoal(data.goals, 'skill', date)?.text ?? '')
   const [menuId, selectMenu] = useState<string | null>(null)
   const menuGroups = useRef<HTMLDivElement>(null)
@@ -150,7 +149,7 @@ export function Settings({ data, commit, onDataManagement, onCloudAccount, onPla
     setFeedback(undefined)
     try {
       rejectInvalidNumber(event.currentTarget)
-      await commit(data => saveGoals(data, days, skill))
+      await commit(data => saveSkillGoal(data, skill))
       setFeedback({ error: false, text: '目標を保存しました。' })
     } catch (error) {
       setFeedback({ error: true, text: errorMessage(error) })
@@ -196,7 +195,6 @@ export function Settings({ data, commit, onDataManagement, onCloudAccount, onPla
         <p className="hint">今週 {start} 〜 {end}（月〜日）</p>
         <form className="editor" noValidate onSubmit={submit}>
           <fieldset disabled={busy} className="fields">
-            <label>週間練習日数（任意）<input type="number" inputMode="numeric" placeholder="未設定" value={days} onChange={event => setDays(event.target.value)} /></label>
             <label>技術目標（任意）<textarea rows={2} placeholder="未設定" value={skill} onChange={event => setSkill(event.target.value)} /></label>
             <button className="action filled" type="submit">目標を保存</button>
           </fieldset>

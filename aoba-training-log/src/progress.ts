@@ -1,3 +1,4 @@
+import { completedPracticeWeek } from './trainingDays'
 import { hasReflection } from './activities'
 import { fromLocalDate, localDate, monthDates, shiftDate } from './dates'
 import type { LocalDate, TrainingData } from './model'
@@ -72,11 +73,13 @@ export function levelProgress(points: number) {
   return { level, remaining: levelThreshold(level + 1) - points, start: levelThreshold(level), end: levelThreshold(level + 1) }
 }
 
+export const practicePointsStart: LocalDate = '2026-12-07'
+
 const badgeDefinitions = [
   { id: 'first', label: 'はじめの一歩', condition: '初めての練習記録' },
   { id: 'ten', label: '記録の達人', condition: '異なる10日分の練習記録' },
   { id: 'thirty', label: '継続の証', condition: '異なる30日分の練習記録' },
-  { id: 'goal', label: '目標クリア', condition: '初めての週間目標達成' },
+  { id: 'goal', label: '目標クリア', condition: '初めての週間ポイント獲得' },
   { id: 'reflection', label: '振り返り名人', condition: '初めての週次振り返り' },
   { id: 'rest', label: 'コンディション管理', condition: '初めての休養日記録' },
 ] as const
@@ -98,7 +101,12 @@ export function managementProgress(data: TrainingData, today: Date) {
     weeks.set(start, week)
   }
   const achievements: (string | undefined)[] = []
-  for (const week of weeks.values()) {
+  let completedWeeks = 0
+  for (const [start, week] of weeks) {
+    if (start >= practicePointsStart) {
+      if (completedPracticeWeek(data, start, week.end, todayKey)) completedWeeks++
+      continue
+    }
     const cutoff = week.end < todayKey ? week.end : todayKey
     const goal = currentGoal(data.goals, 'weekly', cutoff)
     if (goal?.days && week.dates.length >= goal.days) {
@@ -111,7 +119,7 @@ export function managementProgress(data: TrainingData, today: Date) {
   const weekly = entries.filter(item => item.period === 'week')
   const rests = data.rests.filter(item => item.date <= todayKey)
   const points = days.size * 10 + daily.size * 5 + new Set(weekly.map(item => item.date)).size * 20
-    + achievements.length * 30 + new Set(rests.map(item => item.date)).size * 5
+    + (achievements.length + completedWeeks) * 30 + new Set(rests.map(item => item.date)).size * 5
   const recordDates = [...days.values()].sort()
   const hasUnknownRecordTime = recordDates.includes(undefined)
   const earned = [
@@ -119,7 +127,7 @@ export function managementProgress(data: TrainingData, today: Date) {
     hasUnknownRecordTime ? undefined : recordDates[29], achievements.includes(undefined) ? undefined : achievements.sort()[0],
     weekly.map(item => item.createdAt ?? item.updatedAt).sort()[0], rests.map(item => item.createdAt).sort()[0],
   ]
-  const badges = badgeDefinitions.map((badge, index) => ({ ...badge, earned: [days.size >= 1, days.size >= 10, days.size >= 30, achievements.length > 0, weekly.length > 0, rests.length > 0][index], earnedAt: earned[index] }))
+  const badges = badgeDefinitions.map((badge, index) => ({ ...badge, earned: [days.size >= 1, days.size >= 10, days.size >= 30, achievements.length + completedWeeks > 0, weekly.length > 0, rests.length > 0][index], earnedAt: earned[index] }))
   return { points, ...levelProgress(points), badges }
 }
 

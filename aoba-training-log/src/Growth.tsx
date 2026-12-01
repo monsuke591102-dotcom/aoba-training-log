@@ -1,3 +1,4 @@
+import { monthlyPractice, weeklyPractice } from './trainingDays'
 import { periodAchievement } from './progress'
 import { ChartNoAxesColumnIncreasing } from 'lucide-react'
 import { ScreenTitle } from './ScreenTitle'
@@ -6,7 +7,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Too
 import { localDate, shiftDate } from './dates'
 import { categories } from './initialData'
 import type { TrainingData } from './model'
-import { currentGoal, weeklyStats } from './training'
+import { currentGoal, weekDates } from './training'
 
 const short = (date: string) => date.slice(5).replace('-', '/')
 type Datum = { label: string; value: number | null }
@@ -42,16 +43,14 @@ export default function Growth({ data }: { data: TrainingData }) {
   const records = data.records.filter(record => record.date <= todayKey)
   const weeks = Array.from({ length: 6 }, (_, index) => {
     const date = shiftDate(today, (index - 5) * 7)
-    const stats = weeklyStats(data, date)
-    // Completed weeks use the last goal set by the Sunday of that week.
-    const cutoff = stats.end > todayKey ? todayKey : stats.end
-    const goal = currentGoal(data.goals, 'weekly', cutoff)?.days
-    return { ...stats, label: short(stats.start), rate: goal ? Math.round(stats.days / goal * 100) : null }
+    const [start, end] = weekDates(date)
+    const stats = weeklyPractice(data, localDate(date), todayKey)
+    return { start, end, label: short(start), days: stats.actual, rate: stats.rate }
   })
   const monthData = Array.from({ length: 6 }, (_, index) => {
     const date = new Date(today.getFullYear(), today.getMonth() + index - 5, 1)
     const month = localDate(date).slice(0, 7)
-    return { label: month.slice(5) + '月', value: new Set(records.filter(record => record.date.startsWith(month)).map(record => record.date)).size, month }
+    return { label: month.slice(5) + '月', value: monthlyPractice(data, localDate(date), todayKey).actual, month }
   })
   const start = weeks[0].start
   const recent = records.filter(record => record.date >= start)
@@ -71,13 +70,13 @@ export default function Growth({ data }: { data: TrainingData }) {
   return <>
     <ScreenTitle title="成長ダッシュボード" icon={ChartNoAxesColumnIncreasing} />
     {records.length === 0 && <section className="card"><p className="empty">練習を記録すると、ここに活動の推移が表示されます。</p></section>}
-    {records.length > 0 && <>
       <section className="card">
         <h2>週間練習日数</h2><p className="hint">{start} 〜 {todayKey} · 月〜日 · 日数</p>
         <Chart data={weeks.map(week => ({ label: week.label, value: week.days }))} unit="日" />
         <h2 className="section-heading">月間練習日数</h2><p className="hint">{monthData[0].month} 〜 {monthData[5].month} · 日数</p>
         <Chart data={monthData} unit="日" />
       </section>
+    {records.length > 0 && <>
       <section className="card">
         <h2>メニュー別実施量</h2>
         <p className="hint">{start} 〜 {todayKey} · 週ごとの合計</p>
@@ -96,11 +95,11 @@ export default function Growth({ data }: { data: TrainingData }) {
     </>}
     <section className="card"><h2>自主練の計画達成率</h2><p>週間 {periodAchievement(data, 'week', todayKey).rate ?? '—'} / 月間 {periodAchievement(data, 'month', todayKey).rate ?? '—'}（%・当日分は進行中）</p></section>
     <section className="card">
-      <h2>週間目標の達成状況</h2>
+      <h2>週間の予定消化率</h2>
       <p className="hint">{start} 〜 {todayKey} · 達成率（%）</p>
       {weeks.some(week => week.rate !== null)
         ? <Chart data={weeks.map(week => ({ label: week.label, value: week.rate }))} unit="%" line />
-        : <p className="empty">この期間の週間目標は未設定です。</p>}
+        : <p className="empty">この期間の評価対象となる予定日はありません。</p>}
     </section>
     <section className="card">
       <h2>技術目標と振り返り</h2>
